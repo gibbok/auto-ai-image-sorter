@@ -303,15 +303,15 @@ footer {
   isolation: isolate;
   border-radius: 11px;
   overflow: hidden;
-  margin-top: 18px;
+  margin-top: 6px;
 }
 .mosaic {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  height: clamp(220px, 22vw, 340px);
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  height: clamp(220px, 21vw, 310px);
   background: #193934;
   gap: 2px;
-  grid-template-rows: repeat(3, 1fr);
+  grid-template-rows: repeat(var(--rows), minmax(0, 1fr));
 }
 .mosaic img {
   width: 100%;
@@ -323,8 +323,6 @@ footer {
 .mosaic.after {
   position: absolute;
   inset: 0;
-  grid-template-columns: repeat(3, 1fr);
-  grid-template-rows: repeat(2, 1fr);
   clip-path: inset(0 0 0 var(--pos));
 }
 #montage input {
@@ -361,11 +359,47 @@ footer {
   padding: 1px 7px;
   box-shadow: 0 2px 9px #0005;
 }
-#montage .tag:last-of-type {
-  left: auto;
-  right: 9px;
-  background: var(--lime);
-  color: var(--ink);
+.comparison-labels {
+  margin-top: 12px;
+}
+.comparison-labels button {
+  padding: 3px 0;
+  border: none;
+  background: transparent;
+  font-size: 13px;
+}
+.comparison-labels button:last-child {
+  color: var(--lime);
+}
+.comparison-labels button:hover {
+  text-decoration: underline;
+}
+.mosaic .dimmed {
+  filter: grayscale(1) brightness(0.42);
+}
+.pick {
+  position: relative;
+  min-height: 0;
+}
+.pick img {
+  display: block;
+}
+.pick::before,
+.pick::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 3px solid #97f9a4;
+}
+.pick::after {
+  content: "✓";
+  inset: auto 5px 5px auto;
+  background: #97f9a4;
+  color: #093829;
+  border-radius: 50%;
+  font: bold 14px/18px system-ui;
+  text-align: center;
+  width: 18px;
 }
 .funnel {
   margin: 22px 0;

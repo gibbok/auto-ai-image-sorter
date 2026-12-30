@@ -247,36 +247,62 @@ function overview() {
     head = box(panel, "row");
   add(head, "h2", "Before & after");
   button(head, "Browse gallery →", () => visit("Gallery"));
+  // Include both outcomes even for very selective runs. Only the overlay changes.
+  const excluded = all.filter((p) => !p.export);
+  const count = Math.min(12, all.length);
+  const kept = Math.min(selected.length, Math.max(Math.floor(count / 2), count - excluded.length));
+  function spread(items, size) {
+    return Array.from({ length: size }, (_, i) => items[Math.floor((i * items.length) / size)]);
+  }
+  const sample = [...spread(selected, kept), ...spread(excluded, count - kept)].sort((a, b) => a.id - b.id);
+
+  const labels = box(panel, "row comparison-labels");
+  button(labels, "Before · Original", () => setSplit(100));
+  button(labels, "After · Selected ✓", () => setSplit(0));
   const stage = box(panel);
   stage.id = "montage";
-  for (const [items, total, cls] of [
-    [all, 18, ""],
-    [selected, 6, "after"],
-  ]) {
-    const mosaic = box(stage, "mosaic " + cls);
-    const count = Math.min(items.length, total);
-    if (count < total) {
-      const cols = Math.ceil(Math.sqrt(count * 1.6));
-      mosaic.style.gridTemplateColumns = "repeat(" + Math.min(cols, count) + ",1fr)";
-      mosaic.style.gridTemplateRows = "repeat(" + Math.ceil(count / cols) + ",1fr)";
-    }
-    for (let i = 0; i < count; i++) picture(mosaic, items[Math.floor((i * items.length) / count)]);
+  const columns = Math.min(count, Math.ceil(Math.sqrt(count * 1.3)));
+  stage.style.setProperty("--columns", columns);
+  stage.style.setProperty("--rows", Math.ceil(count / columns));
+  const before = box(stage, "mosaic");
+  const after = box(stage, "mosaic after");
+  after.setAttribute("aria-hidden", "true");
+  for (const p of sample) {
+    const original = picture(before, p);
+    original.alt = label(p) + (p.export ? ", selected" : ", not selected");
+    if (p.export) picture(box(after, "pick"), p);
+    else picture(after, p).className = "dimmed";
   }
-  add(stage, "span", "Source sample", "tag");
-  add(stage, "span", "Selected sample", "tag");
   box(stage, "divider");
   const slider = add(stage, "input");
   slider.type = "range";
   slider.setAttribute("aria-label", "Before and after split");
-  slider.oninput = () => stage.style.setProperty("--pos", slider.value + "%");
-  slider.oninput();
-  animate(800, (t) => {
-    if (!slider.matches(":focus")) {
-      slider.value = 25 + 25 * (1 - (1 - t) ** 3);
-      slider.oninput();
-    }
+  let interacting = false;
+  function setSplit(value) {
+    interacting = true;
+    slider.value = value;
+    updateSplit();
+  }
+  function updateSplit() {
+    stage.style.setProperty("--pos", slider.value + "%");
+    slider.setAttribute(
+      "aria-valuetext",
+      slider.value + "% original, " + (100 - slider.value) + "% selection",
+    );
+  }
+  slider.onpointerdown = () => (interacting = true);
+  slider.oninput = () => setSplit(slider.value);
+  updateSplit();
+  animate(1100, (t) => {
+    if (interacting) return;
+    slider.value = 25 + 75 * (1 - t) ** 3;
+    updateSplit();
   });
-  add(panel, "p", "Drag to compare samples from the source and the final selection.");
+  const caption =
+    kept === count
+      ? "Every photo was selected. Drag to reveal the green checkmarks."
+      : "Drag left to reveal the picks in green. Unselected photos fade to gray.";
+  add(panel, "p", caption + " Sample of " + count + ".");
   const summary = heading(row, "Selection funnel");
   const funnel = box(summary, "funnel"),
     total = all.length + data.skipped;

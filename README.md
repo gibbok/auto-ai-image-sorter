@@ -64,7 +64,7 @@ The second command opens the report in your browser at `http://127.0.0.1:8080/`.
 
 | Tab | What to explore |
 |---|---|
-| Overview | Drag the slider across source and selected samples. See the selection funnel, color palette and top photos. |
+| Overview | Drag left across the same photos to reveal green checks on selected shots and dim the rest. The sample includes both outcomes when available. See the selection funnel, color palette and top photos. |
 | Gallery | Search by folder or filename, resize tiles, sort by score and play a slideshow. |
 | Galaxy | Pan and zoom through all readable photos, inspect a point or replay the filtering stages. Positions approximate visual similarity. |
 | Similarity | Compare actual cosine scores and see which shot filtered out a similar one. |
