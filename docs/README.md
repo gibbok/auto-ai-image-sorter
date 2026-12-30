@@ -76,6 +76,8 @@ The output folder must be new or empty. The program copies each original byte fo
 
 The program reads the exported copies to make small previews for `report.html`. It reuses the image and text embeddings to find each category’s closest positive prompt. The report shows each score as a percentile of all readable photos. Tied photos share the midpoint of their ranks. The previews and results are embedded in the HTML, so the browser needs no server. Use `--no-report` to skip this step.
 
+The similarity explorer records which higher-ranked photo first filtered each similar shot. For each exported photo it embeds small previews of up to three of those shots, starting with the closest match. It fills any remaining positions on the six-photo map with other exports ranked by cosine similarity. The summary counts all filtered shots, including groups whose highest-ranked photo did not receive a folder slot. With only one photo and no matches, the map stays hidden.
+
 ## Where to find the code
 
 | File | Responsibility |

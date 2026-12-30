@@ -51,11 +51,13 @@ Each selection creates `report.html` in the output folder. Open it in your brows
 open ~/Selected/report.html
 ```
 
+The **Similarity explorer** puts a selection at the center of an animated map. Choose a surrounding photo to compare both frames and their scores. Orange outlines mark shots filtered out by the center photo. Other circles show its nearest neighbors among the exports. The numbers show cosine similarity, with 1 indicating the closest possible match. Use the arrows to change the center photo.
+
 Select a thumbnail to see the full frame, compare category scores and read the closest positive prompt for each category. These descriptions come directly from your YAML file. Use the arrow keys to browse and Escape to close. The **Scoring guide** shows both positive and negative prompts and the weights used for this run.
 
 Scores are percentiles across all readable photos, before similarity filtering and folder balancing. A score of 85 means the photo ranked above roughly 85% of the collection. Scores change with the collection.
 
-The report works offline and contains thumbnails, folder names, dates and prompts. Keep it alongside the copies for full-resolution links. Add `--no-report` to export only photos.
+The report works offline and contains thumbnails, folder names, dates and prompts. **It also embeds previews of up to three filtered shots per exported photo.** Keep this in mind when sharing the report. Keep it alongside the copies for full-resolution links. Add `--no-report` to export only photos.
 
 ## Example use cases
 

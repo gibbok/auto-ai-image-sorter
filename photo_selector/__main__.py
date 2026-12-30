@@ -146,7 +146,8 @@ def run(args: argparse.Namespace) -> None:
         embeddings = model.normalize(np.concatenate(vectors))
         quality = scores(embeddings, prompts.directions, args.weights)
         ranked = np.argsort(-quality, kind="stable")
-        keep = distinct(embeddings, ranked, args.similarity)
+        groups = {}
+        keep = distinct(embeddings, ranked, args.similarity, None if args.no_report else groups)
         selected = balanced([photos[i] for i in keep], source, args.count)
         chosen = perf_counter()
         print(
@@ -171,6 +172,7 @@ def run(args: argparse.Namespace) -> None:
                 prompts,
                 args.categories,
                 args.weights,
+                groups=groups,
                 target=args.count,
                 skipped=len(paths) - n,
                 similar=n - len(keep),

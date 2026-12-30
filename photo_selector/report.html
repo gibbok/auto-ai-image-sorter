@@ -66,6 +66,49 @@ summary{cursor:pointer;font-weight:600;text-transform:capitalize}
 ul{margin:6px 0 10px;padding-left:22px}
 @media(max-width:950px){.hero,.detail{grid-template-columns:1fr}.stats{gap:0;justify-content:space-between}.stat{padding:0;border:none}.detail img{height:38vh}.hero{padding:25px 0}.num{font-size:29px}}
 @media(max-width:580px){header{height:58px}.brand{font-size:15px}.stat small,header small{font-size:11px}.controls{width:100%}.controls select{flex:1;min-width:0}.tools{gap:8px}.panel{padding:18px}#grid{gap:16px}}
+/* Similarity explorer */
+#explorer{background:radial-gradient(ellipse at 24% 58%,#204c43,transparent 58%),#0e2423;color:#f6faf3;border-radius:17px;margin-bottom:28px;overflow:hidden}
+#explorer summary{display:flex;align-items:center;justify-content:space-between;padding:18px 26px;text-transform:none;border:0;gap:12px}
+#explorer summary::-webkit-details-marker{display:none}
+#explorer summary::after{content:'+';font:24px Georgia}
+#explorer[open] summary::after{content:'−'}
+#explorer{padding:0;border:0}
+#explorer h2{font-size:27px}
+#explorer small{color:#c3d6d1}
+.explore-body{display:grid;grid-template-columns:1.15fr 1fr;align-items:center;padding:0 28px 26px;gap:24px}
+#orbit{width:100%;max-width:620px;aspect-ratio:1.8;position:relative;margin:auto;isolation:isolate}
+#orbit svg{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
+#orbit line{stroke:#90baa975;stroke-width:1.5;stroke-dasharray:3 6}
+#orbit line.active{stroke:#ddffab;stroke-width:2;animation:flow 1.8s linear 2}
+#orbit ellipse{stroke:#bce4d42b;fill:none}
+.node{position:absolute;padding:0;transform:translate(-50%,-50%);border-radius:50%;width:13%;aspect-ratio:1;background:#173731;border:2px solid #91aea5;box-shadow:0 4px 12px #0004;animation:appear .45s ease-out backwards}
+.node img{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block;position:absolute;inset:0}
+.node.filtered{border-color:#ffb781}
+.node.focus{width:23%;border:3px solid white;box-shadow:0 0 0 7px #ffffff18,0 6px 24px #0006}
+.node[aria-pressed=true],.node:hover{border-color:#d6ff97;box-shadow:0 0 0 5px #c5ff943b,0 0 25px #caff8477;z-index:1}
+.node span{position:absolute;left:50%;bottom:-10px;transform:translateX(-50%);background:#102a26;color:white;border:1px solid #71948a;border-radius:20px;font:11px/1.5 ui-monospace,monospace;padding:1px 6px}
+.node.filtered[aria-pressed=true]{border-color:#ffb781}
+.node[aria-pressed=true] span{background:#d6ff97;color:#183625}
+#explorer select,#explorer .step{color:white;background:#ffffff0b;border-color:#ffffff40;padding:7px 10px}
+#explorer option{background:#15302d;color:white}
+#focusPhoto{min-width:0;flex:1}
+#compare{min-width:0}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}
+.pair div{min-width:0}
+.pair img{display:block;width:100%;height:clamp(128px,12vw,197px);border-radius:9px;object-fit:contain;background:#081918}
+.pair .file{font-size:13px;margin-top:8px}
+.pair small{font-size:12px}
+.pair .excluded{color:#ffbc91}
+#similarity{font:600 19px ui-monospace,monospace;color:#d6ff97}
+#comparisonNote{font-size:13px;color:#c3d6d1;margin-top:5px}
+#explorer .eyebrow{color:#c2d8ca}
+.legend{display:flex;justify-content:center;gap:18px;margin-top:8px}
+.legend span:before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:#a6c7bd}
+.legend span:last-child:before{background:#ffb781}
+@keyframes flow{to{stroke-dashoffset:-54}}
+@keyframes appear{from{opacity:0;transform:translate(-50%,-50%) scale(.6)}}
+@media(max-width:850px){.explore-body{grid-template-columns:100%;padding:0 16px 20px;gap:18px}#explorer summary{padding:14px 16px}#explorer h2{font-size:23px}.node span{font-size:10px;padding:0 3px}.node{width:14%}.pair img{height:clamp(120px,35vw,209px)}}
+@media(prefers-reduced-motion:reduce){#orbit *{animation:none}.card{transition:none}}
 </style>
 <main>
 <header>
@@ -73,6 +116,21 @@ ul{margin:6px 0 10px;padding-left:22px}
 <small id="created"></small>
 </header>
 <section class="hero"><div><div class="eyebrow">Selection report</div><h1 id="title"></h1></div><div class="stats" id="stats"></div></section>
+<details id="explorer" open>
+<summary><h2>Similarity explorer</h2></summary>
+<div class="explore-body">
+<div>
+<div id="orbit" role="group" aria-label="Choose a connected photo to compare"></div>
+<small class="legend"><span>Selected</span><span>Filtered out</span></small>
+</div>
+<div id="compare">
+<div class="row"><button id="backFocus" class="step" aria-label="Previous selection">←</button>
+<select id="focusPhoto" aria-label="Choose a selected photo"></select>
+<button id="forwardFocus" class="step" aria-label="Next selection">→</button></div>
+<div class="pair" id="pair"></div>
+<div class="row"><span class="eyebrow">Cosine similarity</span><span id="similarity"></span></div>
+<div id="comparisonNote" aria-live="polite"></div>
+</div></div></details>
 <div class="tools">
 <div class="row"><h2>Contact sheet</h2><small id="count" aria-live="polite"></small></div>
 <div class="controls">
@@ -169,7 +227,20 @@ function show(index){
   add(info,'div','Overall percentile · '+p.score,'eyebrow');
   bars(info,p,true);
   add(info,'p','Descriptions come from your prompts. They show the closest matches, even when a score is low.','meta');
-  add(info,'a','Open full resolution ↗').href='./'+p.url;
+  const actions=add(info,'div','','controls');
+  add(actions,'a','Open full resolution ↗').href='./'+p.url;
+  if(p.filtered.length || p.nearby.length){
+    const explore=add(actions,'button','Compare similar photos','primary');
+    explore.style.fontSize='14px';
+    explore.onclick=()=>{
+      $('viewer').close();
+      focusPhoto.selectedIndex=photos.indexOf(p);
+      $('explorer').open=true;
+      drawMap();
+      $('explorer').scrollIntoView({block:'center'});
+      focusPhoto.focus({preventScroll:true});
+    };
+  }
   $('prev').disabled=$('next').disabled=visible.length===1;
   if(!$('viewer').open) $('viewer').showModal();
   $('viewer').scrollTop=0;
@@ -182,5 +253,89 @@ $('viewer').onkeydown=e=>{
   if(e.key==='ArrowLeft') show(current-1);
 };
 render();
+
+// Each satellite is a direct match to the center. Only the numbers encode similarity.
+const focusPhoto=$('focusPhoto'), orbit=$('orbit');
+function drawMap(){
+  const center=photos[focusPhoto.selectedIndex];
+  const links=[
+    ...center.filtered.map(photo=>({photo, cosine:photo.cosine, excluded:true})),
+    ...center.nearby.map(link=>({photo:photos[link.index], cosine:link.cosine, excluded:false}))
+  ].slice(0,6);
+  orbit.replaceChildren();
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  svg.setAttribute('viewBox','0 0 540 300');
+  svg.setAttribute('aria-hidden','true');
+  orbit.append(svg);
+  function shape(tag,attrs){
+    const elem=document.createElementNS(svg.namespaceURI,tag);
+    for(const [key,value] of Object.entries(attrs)) elem.setAttribute(key,value);
+    svg.append(elem);
+    return elem;
+  }
+  for(const r of [0.65,1,1.22]) shape('ellipse',{cx:270,cy:150,rx:216*r,ry:118*r});
+  function node(photo,x,y,cls){
+    const button=add(orbit,'button','','node '+cls);
+    button.style.left=x/540*100+'%';
+    button.style.top=y/300*100+'%';
+    button.title=photo.file;
+    const img=add(button,'img');
+    img.src='data:image/jpeg;base64,'+photo.thumb;
+    img.alt=photo.file;
+    return button;
+  }
+  const main=node(center,270,150,'focus');
+  main.title='Open '+center.file;
+  main.onclick=()=>{
+    if(!visible.includes(center)){ $('folder').value=''; render(); }
+    show(visible.indexOf(center));
+  };
+  const nodes=links.map((link,i)=>{
+    const angle=Math.PI*2*i/links.length;
+    const x=270+216*Math.cos(angle), y=150+118*Math.sin(angle);
+    const line=shape('line',{x1:270,y1:150,x2:x,y2:y});
+    const button=node(link.photo,x,y,link.excluded?'filtered':'');
+    button.setAttribute('aria-label',(link.excluded?'Filtered out ':'Selected ')+link.photo.file+', similarity '+link.cosine.toFixed(4));
+    button.style.animationDelay=(i*45)+'ms';
+    add(button,'span',link.cosine.toFixed(2));
+    button.onclick=()=>compare(i);
+    return {button,line};
+  });
+  function compare(index){
+    nodes.forEach(({button,line},i)=>{
+      button.setAttribute('aria-pressed',String(i===index));
+      line.classList.toggle('active',i===index);
+    });
+    const link=links[index];
+    $('pair').replaceChildren();
+    for(const photo of [center,link.photo]){
+      const excluded=photo!==center && link.excluded;
+      const col=add($('pair'),'div');
+      const img=add(col,'img'); img.src='data:image/jpeg;base64,'+photo.thumb; img.alt=photo.file;
+      add(col,'div',photo.file,'file').title=photo.file;
+      add(col,'small',(excluded?'Filtered out':'Selected')+' · '+photo.score+'/100',excluded?'excluded':'');
+    }
+    $('similarity').textContent=link.cosine.toFixed(4);
+    const reason=center.score===link.photo.score?'The first photo ranked earlier.':'The first photo scored higher.';
+    $('comparisonNote').textContent=link.excluded
+      ? 'At or above the '+data.cutoff+' cutoff. '+reason+' Showing '+center.filtered.length+' of '+center.filteredCount+' filtered matches.'
+      : 'Below the '+data.cutoff+' cutoff. Both photos were selected. Choose another circle to compare.';
+  }
+  compare(0);
+}
+photos.forEach((photo,i)=>focusPhoto.add(new Option(photo.file+(photo.filteredCount?' · '+photo.filteredCount+' filtered':''),i)));
+const firstMatch=photos.findIndex(p=>p.filtered.length);
+if(photos.length>1 || firstMatch>=0){
+  focusPhoto.selectedIndex=Math.max(0,firstMatch);
+  focusPhoto.onchange=drawMap;
+  for(const [id,delta] of [['backFocus',-1],['forwardFocus',1]]){
+    $(id).disabled=photos.length===1;
+    $(id).onclick=()=>{
+      focusPhoto.selectedIndex=(focusPhoto.selectedIndex+delta+photos.length)%photos.length;
+      drawMap();
+    };
+  }
+  drawMap();
+}else $('explorer').hidden=true;
 </script>
 </html>

@@ -16,7 +16,12 @@ def scores(embeddings: np.ndarray, directions: np.ndarray, weights: list[float])
     return standardized @ weights
 
 
-def distinct(embeddings: np.ndarray, ranked: np.ndarray, threshold: float) -> list[int]:
+def distinct(
+    embeddings: np.ndarray,
+    ranked: np.ndarray,
+    threshold: float,
+    groups: dict[int, list[tuple[int, float]]] | None = None,
+) -> list[int]:
     """Suppress neighbors of retained images only. Bound the similarity workspace."""
     vectors = embeddings[ranked]
     suppressed = np.zeros(len(ranked), dtype=bool)
@@ -28,7 +33,15 @@ def distinct(embeddings: np.ndarray, ranked: np.ndarray, threshold: float) -> li
             i = start + offset
             if not suppressed[i]:
                 kept.append(int(ranked[i]))
-                suppressed[start:] |= row >= threshold
+                # Assign a rejected photo only to the first keeper that filtered it.
+                rejected = row >= threshold
+                if groups is not None:
+                    new = np.flatnonzero(rejected[offset + 1 :] & ~suppressed[i + 1 :])
+                    if len(new):
+                        groups[int(ranked[i])] = [
+                            (int(ranked[i + 1 + j]), float(row[offset + 1 + j])) for j in new
+                        ]
+                suppressed[start:] |= rejected
     return kept
 
 

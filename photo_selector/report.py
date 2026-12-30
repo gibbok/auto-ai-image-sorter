@@ -22,13 +22,23 @@ def percentiles(values: np.ndarray) -> np.ndarray:
     return np.round((left + right) * 50 / len(values), 1)
 
 
-def thumbnail(path: Path) -> str:
+def thumbnail(path: Path, size: int = 720) -> str:
     with Image.open(path) as image:
-        image.thumbnail((720, 720))
+        image.thumbnail((size, size))
         preview = ImageOps.exif_transpose(image).convert("RGB")
         buffer = io.BytesIO()
         preview.save(buffer, "JPEG", quality=82)
     return base64.b64encode(buffer.getvalue()).decode("ascii")
+
+
+def neighbors(vectors: np.ndarray):
+    """Return up to six nearest other exports per photo, in bounded blocks."""
+    for start in range(0, len(vectors), 128):
+        block = vectors[start : start + 128] @ vectors.T
+        for i, row in enumerate(block, start):
+            row[i] = -np.inf
+            nearest = np.argsort(-row, kind="stable")[: min(6, len(row) - 1)]
+            yield [{"index": int(j), "cosine": float(row[j])} for j in nearest]
 
 
 def write(
@@ -41,6 +51,7 @@ def write(
     prompts: PromptVectors,
     categories: list[Category],
     weights: list[float],
+    groups: dict[int, list[tuple[int, float]]],
     **stats,
 ) -> None:
     indices = {photo: i for i, photo in enumerate(photos)}
@@ -68,10 +79,31 @@ def write(
         ],
         photos=[],
     )
+    nearby = neighbors(embeddings[selected])
     for row, (photo, copy) in enumerate(copies.items()):
         i = selected[row]
+        rejected = sorted(groups.get(i, []), key=lambda pair: -pair[1])
+        alternatives = []
+        for j, cosine in rejected[:3]:
+            other = photos[j].path
+            try:
+                thumb = thumbnail(other, 420)
+            except OSError:
+                # A source may have gone offline since inference.
+                continue
+            alternatives.append(
+                {
+                    "file": str(other.relative_to(source)),
+                    "score": float(overall[j]),
+                    "thumb": thumb,
+                    "cosine": cosine,
+                }
+            )
         data["photos"].append(
             {
+                "nearby": next(nearby),
+                "filtered": alternatives,
+                "filteredCount": len(rejected),
                 "file": copy.name,
                 "url": quote(copy.name),
                 "folder": str(photo.path.parent.relative_to(source)),
