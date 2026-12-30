@@ -1,0 +1,109 @@
+import io
+import tempfile
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+from unittest.mock import patch
+
+import numpy as np
+from PIL import Image
+
+from album import model
+from album.__main__ import main
+
+
+class CliTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.source = self.root / "source"
+        self.source.mkdir()
+        self.out = self.root / "out"
+        self.stdout = io.StringIO()
+        self.stderr = io.StringIO()
+        self.enterContext(redirect_stdout(self.stdout))
+        self.enterContext(redirect_stderr(self.stderr))
+
+    def test_batching_one_pass_corrupt_files_and_global_duplicates(self):
+        (self.source / "broken.jpg").write_bytes(b"corrupt")
+        Image.new("RGB", (4, 4)).save(self.source / "wrong.png", format="GIF")
+        nested = self.source / "nested"
+        nested.mkdir()
+        for i, pixel in enumerate((100, 200, 80, 100, 150)):
+            folder = self.source if i < 3 else nested
+            Image.new("RGB", (16, 16), (pixel, 0, 0)).save(folder / f"{i}.png")
+        with (
+            patch.object(model, "session") as session,
+            patch.object(model, "scoring_directions", return_value=np.eye(3, 4)),
+        ):
+            session.return_value.run.side_effect = [
+                [np.eye(4)[[0, 1]]],
+                [np.eye(4)[[2, 0]]],
+                [np.eye(4)[[3]]],
+            ]
+            status = main(
+                ["select", str(self.source), "-o", str(self.out), "-n", "5", "--batch-size", "2"]
+            )
+        self.assertEqual(status, 0)
+        batches = [call.args[1]["pixel_values"] for call in session.return_value.run.call_args_list]
+        self.assertEqual([len(x) for x in batches], [2, 2, 1])
+        np.testing.assert_allclose(
+            np.concatenate(batches)[:, 0, 0, 0] * 255, [100, 200, 80, 100, 150]
+        )
+        self.assertEqual(len(list(self.out.iterdir())), 4)
+        self.assertIn("broken.jpg", self.stderr.getvalue())
+        self.assertIn("wrong.png", self.stderr.getvalue())
+        self.assertIn("Fewer distinct", self.stderr.getvalue())
+
+    def test_benchmark_uses_100_readable_images_and_writes_nothing(self):
+        (self.source / "0.jpg").touch()
+        for i in range(101):
+            Image.new("L", (1, 1), i).save(self.source / f"photo{i}.png")
+        with patch.object(model, "session") as session:
+            status = main(["benchmark", str(self.source), "--batch-size", "16"])
+        self.assertEqual(status, 0)
+        session.assert_called_once()
+        calls = session.return_value.run.call_args_list
+        self.assertEqual([len(c.args[1]["pixel_values"]) for c in calls], [16] * 6 + [4])
+        self.assertEqual(len(list(self.source.iterdir())), 102)
+        self.assertIn("ms/photo", self.stdout.getvalue())
+
+    def test_invalid_options_and_empty_input_fail_before_loading_model(self):
+        command = ["select", str(self.source), "-o", str(self.out), "-n", "4"]
+        with patch.object(model, "session") as session:
+            for options in (
+                ["--weights", "nan", "1", "2"],
+                ["--weights", "0", "0", "0"],
+                ["--similarity", "1.1"],
+                ["--threads", "0"],
+                ["-n", "-1"],
+            ):
+                with self.assertRaises(SystemExit):
+                    main(command + options)
+            self.assertEqual(main(command), 1)
+            session.assert_not_called()
+        self.assertFalse(self.out.exists())
+
+    @unittest.skipUnless(
+        (model.MODELS / "text_model.onnx").is_file(), "install MobileCLIP-S0 first"
+    )
+    def test_real_model_with_duplicates_and_partial_batch(self):
+        for i, color in enumerate(("red", "red", "blue")):
+            Image.new("RGB", (512, 512), color).save(self.source / f"{i}.png")
+        status = main(
+            [
+                "select",
+                str(self.source),
+                "-o",
+                str(self.out),
+                "-n",
+                "3",
+                "--batch-size",
+                "2",
+                "--similarity",
+                "0.999",
+            ]
+        )
+        self.assertEqual(status, 0, self.stderr.getvalue())
+        self.assertEqual(len(list(self.out.iterdir())), 2)
