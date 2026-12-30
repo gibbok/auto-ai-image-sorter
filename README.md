@@ -4,6 +4,8 @@ Choose the best photos from a folder and its subfolders. Set a target count and 
 
 MobileCLIP-S0 runs locally on your CPU. It ranks photos by composition, subject clarity and technical quality, filters similar shots and balances the selection across folders. You can [customize the scoring criteria](#customize-the-prompts) in YAML.
 
+The default prompts are designed for general-purpose photo selections and work well for a broad photo album. Use a custom YAML file or the family preset to tailor results to a specific collection.
+
 ## What can I use it for?
 
 | Use case | Example |
