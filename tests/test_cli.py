@@ -70,7 +70,11 @@ class CliTests(unittest.TestCase):
             Image.new("RGB", (16, 16), (pixel, 0, 0)).save(folder / f"{i}.png")
         with (
             patch.object(model, "session") as session,
-            patch.object(model, "scoring_directions", return_value=np.eye(3, 4)),
+            patch.object(
+                model,
+                "scoring_directions",
+                return_value=model.PromptVectors(np.eye(3, 4), [np.eye(2, 4)] * 3),
+            ),
         ):
             session.return_value.run.side_effect = [
                 [np.eye(4)[[0, 1]]],
@@ -86,7 +90,8 @@ class CliTests(unittest.TestCase):
         np.testing.assert_allclose(
             np.concatenate(batches)[:, 0, 0, 0] * 255, [100, 200, 80, 100, 150]
         )
-        self.assertEqual(len(list(self.out.iterdir())), 4)
+        self.assertEqual(len(list(self.out.glob("*.png"))), 4)
+        self.assertTrue((self.out / "report.html").is_file())
         self.assertIn("broken.jpg", self.stderr.getvalue())
         self.assertIn("wrong.png", self.stderr.getvalue())
         self.assertIn("Fewer distinct", self.stderr.getvalue())
@@ -217,7 +222,9 @@ contrast:
                 "2",
                 "--similarity",
                 "0.999",
+                "--no-report",
             ]
         )
         self.assertEqual(status, 0, self.stderr.getvalue())
-        self.assertEqual(len(list(self.out.iterdir())), 2)
+        self.assertEqual(len(list(self.out.glob("*.png"))), 2)
+        self.assertFalse((self.out / "report.html").exists())

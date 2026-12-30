@@ -25,6 +25,8 @@ flowchart TD
     D --> B[Divide the selection across folders]
     B --> X[Sort by date and copy originals]
     P -->|Original files| X
+    X --> H[Offline HTML report]
+    R --> H
 ```
 
 The program creates each photo embedding once per run. It reuses that embedding for every category and for similarity checks. Adding a category only adds text processing and score calculations.
@@ -70,6 +72,20 @@ The program sorts the selected photos by the camera's capture time. If that fiel
 
 The output folder must be new or empty. The program copies each original byte for byte and adds a number to the filename, such as `0001_IMG_2048.jpg`. It opens each destination file for exclusive creation, so an existing file cannot be overwritten.
 
+### 6. Build the report
+
+In standard mode, the program reads the exported copies to make small previews for `report.html`. It reuses the image and text embeddings to find each category’s closest positive prompt. The report shows each score as a percentile of all readable photos. Tied photos share the midpoint of their ranks. The previews and results are embedded in the HTML, so the browser needs no server. Use `--no-report` to skip this step.
+
+The similarity explorer records which higher-ranked photo first filtered each similar shot. For each exported photo it embeds small previews of up to three of those shots, starting with the closest match. It fills any remaining positions on the six-photo map with other exports ranked by cosine similarity. The summary counts all filtered shots, including groups whose highest-ranked photo did not receive a folder slot. With only one photo and no matches, the map stays hidden.
+
+### Full dashboard and local server
+
+With `--report full`, the selector builds a `report/` directory. It saves small WebP center crops for unselected shots using the image data already prepared for the model. Selected photos get larger previews of the entire frame. The report stores numeric scores, prompt matches, similarity links, dates, folder counts and two coordinates per photo in `data.json`.
+
+The Galaxy uses an approximate form of principal component analysis (PCA). It projects the image embeddings onto two axes that capture much of the variation in the collection. Some unrelated images may appear close together in two dimensions. The Similarity tab uses the original cosine scores for precise comparisons. The replay illustrates the two filtering stages using the recorded results.
+
+The `serve` command starts a read-only HTTP server bound to `127.0.0.1`. It serves the dashboard assets, previews and selected copies. It does not need the source folder. The browser loads the JSON once. Switching tabs removes the previous view and stops its animations. Canvas draws thousands of points without adding an HTML element per photo. The gallery loads only the visible rows and a small margin around them.
+
 ## Where to find the code
 
 | File | Responsibility |
@@ -78,6 +94,8 @@ The output folder must be new or empty. The program copies each original byte fo
 | [photo_selector/photos.py](../photo_selector/photos.py) | Finds files, reads dates, prepares previews and copies originals. |
 | [photo_selector/model.py](../photo_selector/model.py) | Reads the YAML settings and prepares inputs for the model. It also runs the text encoder. |
 | [photo_selector/selection.py](../photo_selector/selection.py) | Calculates scores, filters similar shots and divides slots among folders. |
+| [report.py](../photo_selector/report.py) and [report.html](../photo_selector/report.html) | Build and display the interactive contact sheet. |
+| [dashboard/](../photo_selector/dashboard/) | Build the full report, serve it on localhost and draw the six views. |
 | [download_model.py](../download_model.py) | Downloads and verifies model files during setup. |
 
 ## What stays on disk

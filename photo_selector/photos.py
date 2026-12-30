@@ -108,7 +108,8 @@ def check_output(source: Path, output: Path) -> None:
         raise ValueError("Choose a new or empty output directory.")
 
 
-def export(photos: list[Photo], output: Path) -> None:
+def export(photos: list[Photo], output: Path) -> dict[Photo, Path]:
+    copies = {}
     output.mkdir(parents=True, exist_ok=True)
     width = max(4, len(str(len(photos))))
     for i, photo in enumerate(sorted(photos, key=lambda p: (p.taken, p.path)), 1):
@@ -122,3 +123,5 @@ def export(photos: list[Photo], output: Path) -> None:
             shutil.copyfileobj(src, dst, length=1024 * 1024)
             dst.flush()
             os.utime(dst.fileno(), ns=(info.st_atime_ns, info.st_mtime_ns))
+        copies[photo] = output / name
+    return copies

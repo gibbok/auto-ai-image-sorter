@@ -42,6 +42,54 @@ Choose a **new or empty** output directory. Copies preserve the full resolution,
 - `--similarity` controls how closely photos can resemble each other. Lower the default of `0.92` for more variety. Raise it to allow more similar shots. If too few distinct photos remain, the selector returns fewer than requested.
 - Smaller folders receive a share based on the square root of their photo count. This helps smaller events appear alongside larger ones.
 
+## Review the selection
+
+Choose how much detail to keep with the exported photos.
+
+| Option | Output | How to open |
+|---|---|---|
+| `--report standard` (default) | One `report.html` contact sheet | Open the file directly |
+| `--report full` | Six interactive views in a `report/` folder | Run `serve` on the output directory |
+| `--no-report` | Photos only | Open the output directory |
+
+### Full dashboard
+
+```sh
+uv run --offline python -m photo_selector select ~/Pictures/Travel \
+  -n 100 -o ~/Selected/Travel --report full
+uv run --offline python -m photo_selector serve ~/Selected/Travel
+```
+
+The second command opens the report in your browser at `http://127.0.0.1:8080/`. Leave the terminal running while you browse. Press Ctrl+C to stop the server. Run `serve` again to reopen the report without repeating selection. If the port is busy, add `--port 0` to choose a free port. Use `--no-open` to print the address without launching a browser.
+
+| Tab | What to explore |
+|---|---|
+| Overview | Drag left across the same photos to reveal green checks on selected shots and dim the rest. The sample includes both outcomes when available. See the selection funnel, color palette and top photos. |
+| Gallery | Search by folder or filename, resize tiles, sort by score and play a slideshow. |
+| Galaxy | Pan and zoom through all readable photos, inspect a point or replay the filtering stages. Positions approximate visual similarity. |
+| Similarity | Compare actual cosine scores and see which shot filtered out a similar one. |
+| Quality | Compare category profiles, inspect score distributions and review the prompts and weights used. |
+| Coverage | Explore dates, folder shares and the calendar heatmap. |
+
+**The full dashboard includes previews of every readable photo**, including unselected shots, along with filenames, relative folders, dates, scores and prompts. Keep the report folder with the exported photos for full-resolution links. To share only your picks, share the exported image files.
+
+### Standard report
+
+By default, selection creates `report.html` in the output folder. Open it in your browser to see the contact sheet, filter by folder, or sort by date, overall score or any YAML category.
+
+```sh
+# Open the report from the example above on macOS
+open ~/Selected/report.html
+```
+
+The **Similarity explorer** puts a selection at the center of an animated map. Choose a surrounding photo to compare both frames and their scores. Orange outlines mark shots filtered out by the center photo. Other circles show its nearest neighbors among the exports. The numbers show cosine similarity, with 1 indicating the closest possible match. Use the arrows to change the center photo.
+
+Select a thumbnail to see the full frame, compare category scores and read the closest positive prompt for each category. These descriptions come directly from your YAML file. Use the arrow keys to browse and Escape to close. The **Scoring guide** shows both positive and negative prompts and the weights used for this run.
+
+Scores are percentiles across all readable photos, before similarity filtering and folder balancing. A score of 85 means the photo ranked above roughly 85% of the collection. Scores change with the collection.
+
+The report works offline and contains thumbnails, folder names, dates and prompts. **It also embeds previews of up to three filtered shots per exported photo.** Keep this in mind when sharing the report. Keep it alongside the copies for full-resolution links. Add `--no-report` to export only photos.
+
 ## Example use cases
 
 ### Create a travel slideshow

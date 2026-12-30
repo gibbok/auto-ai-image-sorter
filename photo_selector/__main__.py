@@ -3,6 +3,7 @@
 import argparse
 import math
 import os
+import shlex
 import sys
 from itertools import batched
 from pathlib import Path
@@ -10,7 +11,7 @@ from time import perf_counter
 
 import numpy as np
 
-from . import model
+from . import dashboard, model, report
 from .photos import check_output, discover, export, previews
 from .selection import balanced, distinct, scores
 
@@ -68,8 +69,22 @@ def arguments(argv: list[str] | None) -> argparse.Namespace:
             default=min(6, max(1, (os.cpu_count() or 2) // 2)),
             help="CPU inference threads (half of logical CPUs, up to 6)",
         )
+    serve = commands.add_parser("serve", help="open a full dashboard on localhost")
+    serve.add_argument("output", type=Path, help="selection output directory")
+    serve.add_argument("--port", type=int, default=8080, help="local port (0 chooses a free port)")
+    serve.add_argument("--no-open", action="store_true", help="do not launch a browser")
+    mode = select.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--report",
+        choices=("standard", "full"),
+        default="standard",
+        help="single HTML file (default) or full localhost dashboard",
+    )
+    mode.add_argument("--no-report", action="store_true", help="copy only the selected photos")
     select.add_argument("-o", "--output", type=Path, required=True, help="new or empty directory")
-    select.add_argument("-n", "--count", type=positive, required=True, help="target number of photos")
+    select.add_argument(
+        "-n", "--count", type=positive, required=True, help="target number of photos"
+    )
     select.add_argument(
         "--similarity",
         type=float,
@@ -77,6 +92,8 @@ def arguments(argv: list[str] | None) -> argparse.Namespace:
         help="cosine cutoff for near duplicates (0.92, lower for more variety)",
     )
     args = parser.parse_args(argv)
+    if args.command == "serve" and not 0 <= args.port <= 65535:
+        parser.error("--port must be between 0 and 65535")
     if args.command == "select":
         if not 0 < args.similarity <= 1:
             parser.error("--similarity must be in (0, 1]")
@@ -89,6 +106,9 @@ def arguments(argv: list[str] | None) -> argparse.Namespace:
 
 
 def run(args: argparse.Namespace) -> None:
+    if args.command == "serve":
+        dashboard.serve(args.output.expanduser().resolve(), args.port, not args.no_open)
+        return
     start = perf_counter()
     selecting = args.command == "select"
     source = args.source.expanduser().resolve()
@@ -107,18 +127,21 @@ def run(args: argparse.Namespace) -> None:
     )
 
     if selecting:
-        directions = model.scoring_directions(args.threads, args.categories)
+        prompts = model.scoring_directions(args.threads, args.categories)
     vision = model.session("vision", args.threads)
     ready = perf_counter()
     print(f"MobileCLIP-S0 ready in {ready - scanned:.2f}s", flush=True)
 
     photos, vectors = [], []
+    miniatures = [] if selecting and args.report == "full" else None
     inference = 0.0
     last_update = ready
     stream = previews(paths, args.workers, args.batch_size, limit)
     for batch in batched(stream, args.batch_size):
         items, images = zip(*batch)
         photos.extend(items)
+        if miniatures is not None:
+            miniatures.extend(dashboard.miniature(image) for image in images)
         pixels = model.batch_pixels(images)
         before = perf_counter()
         vectors.append(vision.run(["image_embeds"], {"pixel_values": pixels})[0])
@@ -141,9 +164,10 @@ def run(args: argparse.Namespace) -> None:
     )
     if selecting:
         embeddings = model.normalize(np.concatenate(vectors))
-        quality = scores(embeddings, directions, args.weights)
+        quality = scores(embeddings, prompts.directions, args.weights)
         ranked = np.argsort(-quality, kind="stable")
-        keep = distinct(embeddings, ranked, args.similarity)
+        groups = {}
+        keep = distinct(embeddings, ranked, args.similarity, None if args.no_report else groups)
         selected = balanced([photos[i] for i in keep], source, args.count)
         chosen = perf_counter()
         print(
@@ -154,8 +178,34 @@ def run(args: argparse.Namespace) -> None:
         if len(selected) < args.count:
             hint = " Try a higher --similarity." if len(keep) < n and args.similarity < 1 else ""
             print(f"Fewer distinct photos than requested.{hint}", file=sys.stderr)
-        export(selected, output)
+        copies = export(selected, output)
         print(f"Copied {len(selected)} photos to {output} in {perf_counter() - chosen:.2f}s")
+        if not args.no_report:
+            path = output / ("report" if miniatures is not None else "report.html")
+            print(f"Building {args.report} report…", flush=True)
+            report.write(
+                path,
+                source,
+                copies,
+                photos,
+                embeddings,
+                quality,
+                prompts,
+                args.categories,
+                args.weights,
+                groups=groups,
+                miniatures=miniatures,
+                target=args.count,
+                skipped=len(paths) - n,
+                similar=n - len(keep),
+                cutoff=args.similarity,
+                seconds=perf_counter() - start,
+            )
+            print(f"Report: {path}")
+            if miniatures is not None:
+                print(
+                    f"Open with: uv run --offline python -m photo_selector serve {shlex.quote(str(output))}"
+                )
     print(f"Total {perf_counter() - start:.2f}s")
 
 

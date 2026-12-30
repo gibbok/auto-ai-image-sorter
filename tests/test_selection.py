@@ -23,6 +23,15 @@ class RankingTests(unittest.TestCase):
         vectors = normalize(np.array([[1, 1], [1, 0], [0, 1]]))
         self.assertEqual(distinct(vectors, np.array([1, 0, 2]), 0.7), [1, 2])
 
+    def test_similar_shot_is_attributed_only_to_first_keeper(self):
+        vectors = normalize(np.array([[1, 1], [1, 0], [0, 1]]))
+        groups = {}
+        kept = distinct(vectors, np.array([2, 1, 0]), 0.7, groups)
+        self.assertEqual(kept, [2, 1])
+        self.assertEqual(list(groups), [2])
+        self.assertEqual(groups[2][0][0], 0)
+        self.assertAlmostEqual(groups[2][0][1], 2**-0.5)
+
     def test_duplicate_across_block_boundary_keeps_best(self):
         vectors = np.vstack([np.eye(130), np.eye(130)[0]])
         result = distinct(vectors, np.arange(130, -1, -1), 0.9)

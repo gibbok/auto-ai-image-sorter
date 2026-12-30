@@ -52,7 +52,7 @@ class PromptTests(unittest.TestCase):
             directions = model.scoring_directions(1, categories)
         tokens.assert_called_once_with(["sky", "lake", "fog", "cat", "car", "bus"])
         np.testing.assert_allclose(
-            directions,
+            directions.directions,
             [
                 [0.5, 0.5, -1, 0, 0, 0],
                 [0, 0, 0, 1, -0.5, -0.5],
