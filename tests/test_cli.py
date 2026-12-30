@@ -9,7 +9,7 @@ import numpy as np
 from PIL import Image
 
 from album import model
-from album.__main__ import main
+from album.__main__ import arguments, main
 
 
 class CliTests(unittest.TestCase):
@@ -56,6 +56,29 @@ class CliTests(unittest.TestCase):
         self.assertIn("wrong.png", self.stderr.getvalue())
         self.assertIn("Fewer distinct", self.stderr.getvalue())
 
+    def test_yaml_categories_define_weight_order_defaults_and_help(self):
+        path = self.root / "custom.yaml"
+        command = ["select", "--prompts", str(path)]
+        base = command + [str(self.source), "-o", str(self.out), "-n", "2"]
+        for names in (["travel"], ["travel", "pets", "food", "night"]):
+            path.write_text(
+                "".join(
+                    f"{name}:\n  weight: {i}\n  positive: [sun]\n  negative: [rain]\n"
+                    for i, name in enumerate(names, 1)
+                )
+            )
+            args = arguments(base)
+            self.assertEqual([c.name for c in args.categories], names)
+            self.assertEqual(args.weights, [i / len(names) for i in range(1, len(names) + 1)])
+            with self.assertRaises(SystemExit) as result:
+                arguments(command + ["--help"])
+            self.assertEqual(result.exception.code, 0)
+            self.assertIn("--weights " + " ".join(names).upper(), self.stdout.getvalue())
+            with self.assertRaises(SystemExit):
+                arguments(base + ["--weights", "1", "2"])
+            override = arguments(base + ["--weights"] + ["1"] * len(names))
+            self.assertEqual(override.weights, [1] * len(names))
+
     def test_invalid_prompts_fail_before_inference(self):
         Image.new("RGB", (8, 8)).save(self.source / "photo.jpg")
         path = self.root / "custom.yaml"
@@ -84,13 +107,16 @@ class CliTests(unittest.TestCase):
             Image.new("RGB", (256, 256), color).save(self.source / f"{color}.png")
         path = self.root / "custom.yaml"
         path.write_text("""
-technical:
+weather:
+  weight: 0
   negative: ["A blurry image"]
   positive: ["Sharp details"]
-family:
+colors:
+  weight: 1
   negative: ["A photo of the color red"]
   positive: ["A photo of the color blue", "Blue!"]
-aesthetic:
+contrast:
+  weight: 0
   positive: ["A photo of the color red"]
   negative: ["A photo of the color blue"]
 """)
@@ -104,10 +130,6 @@ aesthetic:
                 "1",
                 "--prompts",
                 str(path),
-                "--weights",
-                "0",
-                "1",
-                "0",
             ]
         )
         self.assertEqual(status, 0, self.stderr.getvalue())

@@ -1,5 +1,7 @@
 """CPU inference with the two encoders of MobileCLIP-S0."""
 
+import math
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -10,32 +12,45 @@ from tokenizers import Tokenizer
 MODELS = Path(__file__).resolve().parent.parent / "models"
 
 DEFAULT_PROMPTS = Path(__file__).with_name("prompts.yaml")
-CRITERIA = ("aesthetic", "family", "technical")  # CLI weight order
 
 
-def load_prompts(path: Path) -> list[list[str]]:
+@dataclass(frozen=True)
+class Category:
+    name: str
+    weight: float
+    positive: list[str]
+    negative: list[str]
+
+
+def load_prompts(path: Path) -> list[Category]:
     try:
         config = yaml.safe_load(path.read_text(encoding="utf-8"))
     except yaml.YAMLError as exc:
         raise ValueError(f"Invalid YAML in {path}: {exc}") from exc
-    if not isinstance(config, dict) or set(config) != set(CRITERIA):
-        raise ValueError(f"{path} must contain exactly {', '.join(CRITERIA)}")
+    if not isinstance(config, dict) or not config:
+        raise ValueError(f"{path} must contain at least one category")
 
-    groups = []
-    for criterion in CRITERIA:
-        section = config[criterion]
-        if not isinstance(section, dict) or set(section) != {"positive", "negative"}:
-            raise ValueError(f"{path}: {criterion} requires positive and negative lists")
+    categories = []
+    for name, section in config.items():
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError(f"{path}: category names must be nonempty strings")
+        if not isinstance(section, dict) or section.keys() - {"positive", "negative", "weight"}:
+            raise ValueError(f"{path}: {name} expects positive, negative and optional weight")
+        weight = section.get("weight", 1)
+        if type(weight) not in (int, float) or not 0 <= weight < math.inf:
+            raise ValueError(f"{path}: {name}.weight must be a finite nonnegative number")
+        groups = {}
         for polarity in ("positive", "negative"):
-            texts = section[polarity]
+            texts = section.get(polarity)
             if (
                 not isinstance(texts, list)
                 or not texts
                 or not all(isinstance(t, str) and t.strip() for t in texts)
             ):
-                raise ValueError(f"{path}: {criterion}.{polarity} needs a nonempty list of strings")
-            groups.append([t.strip() for t in texts])
-    return groups
+                raise ValueError(f"{path}: {name}.{polarity} needs a nonempty list of strings")
+            groups[polarity] = [t.strip() for t in texts]
+        categories.append(Category(name, weight, **groups))
+    return categories
 
 
 def prompt_tokens(prompts: list[str]) -> np.ndarray:
@@ -62,8 +77,8 @@ def session(name: str, threads: int) -> ort.InferenceSession:
     return ort.InferenceSession(str(path), options, providers=["CPUExecutionProvider"])
 
 
-def scoring_directions(threads: int, path: Path = DEFAULT_PROMPTS) -> np.ndarray:
-    groups = load_prompts(path)
+def scoring_directions(threads: int, categories: list[Category]) -> np.ndarray:
+    groups = [group for c in categories for group in (c.positive, c.negative)]
     text = session("text", threads)
     ids = prompt_tokens([prompt for group in groups for prompt in group])
     vectors = normalize(text.run(["text_embeds"], {"input_ids": ids})[0])

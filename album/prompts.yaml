@@ -1,4 +1,5 @@
 aesthetic:
+  weight: 35
   positive:
     - a beautiful photograph with excellent composition and lighting
     - an artistic photo with rich colors and a striking subject
@@ -7,6 +8,7 @@ aesthetic:
     - an ugly badly framed snapshot
 
 family:
+  weight: 40
   positive:
     - a candid family photo of people sharing a special moment
     - a family portrait of smiling children parents and grandparents
@@ -15,6 +17,7 @@ family:
     - a screenshot of text or a document
 
 technical:
+  weight: 25
   positive:
     - a sharp detailed photograph in clear focus
     - a well exposed photo with crisp details

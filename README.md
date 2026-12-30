@@ -31,7 +31,7 @@ uv run --offline python -m album select ~/Pictures/Family \
 
 Choose a **new or empty** output directory. The CLI copies original files byte for byte with their embedded metadata, including GPS if present, and preserves modification times. Numbered filenames sort by EXIF capture time, then fall back to digitization time, EXIF date and file modification time when needed. Dates without a time zone use local time. Source files are never changed. Symlinks are skipped and unreadable photos produce warnings.
 
-- `--weights` sets relative **aesthetic, family, technical** weights (default `35 40 25`). MobileCLIP-S0 compares one embedding per photo to positive and negative descriptions. Scores are standardized within the collection. Family relevance estimates the scene, without identifying relatives. Technical quality is a visual estimate from a 256 px center crop. Check sharpness and print resolution before ordering.
+- `--weights` overrides the weights in YAML order. The bundled categories are **aesthetic, family, technical** with weights `35 40 25`. MobileCLIP-S0 compares one embedding per photo to positive and negative descriptions. Scores are standardized within the collection. Family relevance estimates the scene, without identifying relatives. Technical quality is a visual estimate from a 256 px center crop. Check sharpness and print resolution before ordering.
 - `--similarity` sets the cosine cutoff (default `0.92`). Higher-scoring photos win across the entire tree. If too few distinct photos remain, the album is smaller than requested. Raise the cutoff to allow more similar shots.
 - Each folder shares its slots among its direct photos and child folders in proportion to the square root of their remaining photo counts. This gives smaller events a larger share than simple proportional allocation.
 
@@ -43,23 +43,34 @@ Selection uses [album/prompts.yaml](album/prompts.yaml) by default. To customize
 cp album/prompts.yaml my-prompts.yaml
 ```
 
-For example, replace the `family` section with this one to favor candid moments. Keep the `aesthetic` and `technical` sections in the file.
+Add, rename, reorder or remove categories in your copy. For example, append this fourth category to favor outdoor scenes.
 
 ```yaml
-family:
+outdoors:
+  weight: 20
   positive:
-    - "Grandparents playing with their grandchildren"
-    - "People laughing together at the dinner table"
+    - "People hiking together in the mountains"
+    - "Children playing outside in a garden"
   negative:
-    - "A posed group portrait in a studio"
+    - "An indoor scene"
 ```
+
+Each top-level key names a category. Include at least one category, with at least one positive and one negative description each. Keep each description within 75 CLIP tokens. The model averages the two lists separately and subtracts the negative average from the positive one.
+
+Weights are relative and need not total 100. An omitted `weight` defaults to 1, so older custom files without weights give all categories equal importance. Use nonnegative numbers with at least one positive weight.
 
 ```sh
-uv run --offline python -m album select ~/Pictures/Family \
-  -n 50 -o ~/Albums/Candid --prompts my-prompts.yaml
-```
+# Show the category order and default weights for your file
+uv run --offline python -m album select --prompts my-prompts.yaml --help
 
-The custom file replaces all defaults for that run. Each category needs at least one description in each list. Keep each description within 75 CLIP tokens. The model averages the positive and negative lists separately and subtracts the negative average from the positive one. Use `--weights` to adjust the influence of each category.
+# Use the weights from your file
+uv run --offline python -m album select ~/Pictures/Family \
+  -n 50 -o ~/Albums/Outdoors --prompts my-prompts.yaml
+
+# Override all four weights in file order for this run
+uv run --offline python -m album select ~/Pictures/Family \
+  -n 50 -o ~/Albums/Hiking --prompts my-prompts.yaml --weights 25 30 15 30
+```
 
 ## Benchmark and test
 

@@ -27,7 +27,34 @@ def arguments(argv: list[str] | None) -> argparse.Namespace:
         prog="python -m album", description="Local MobileCLIP-S0 family photo selector"
     )
     commands = parser.add_subparsers(dest="command", required=True)
-    select = commands.add_parser("select", help="copy an album in chronological order")
+    # Read the prompt path first so even --help shows the selected categories.
+    argv = sys.argv[1:] if argv is None else argv
+    prompt_parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+    prompt_parser.add_argument(
+        "--prompts",
+        type=Path,
+        default=model.DEFAULT_PROMPTS,
+        help="custom YAML prompt file (default: album/prompts.yaml)",
+    )
+    select = commands.add_parser(
+        "select",
+        parents=[prompt_parser],
+        allow_abbrev=False,
+        help="copy an album in chronological order",
+    )
+    if argv[:1] == ["select"]:
+        options, _ = prompt_parser.parse_known_args(argv[1:])
+        categories = model.load_prompts(options.prompts.expanduser())
+        select.set_defaults(categories=categories)
+        weights = [c.weight for c in categories]
+        select.add_argument(
+            "--weights",
+            type=float,
+            nargs=len(categories),
+            default=weights,
+            metavar=tuple(c.name.upper() for c in categories),
+            help="relative weights in YAML order (default: " + " ".join(map(str, weights)) + ")",
+        )
     benchmark = commands.add_parser(
         "benchmark", help="time up to 100 readable photos without copying"
     )
@@ -43,20 +70,6 @@ def arguments(argv: list[str] | None) -> argparse.Namespace:
         )
     select.add_argument("-o", "--output", type=Path, required=True, help="new or empty directory")
     select.add_argument("-n", "--count", type=positive, required=True, help="target album size")
-    select.add_argument(
-        "--prompts",
-        type=Path,
-        default=model.DEFAULT_PROMPTS,
-        help="custom YAML prompt file (default: album/prompts.yaml)",
-    )
-    select.add_argument(
-        "--weights",
-        type=float,
-        nargs=3,
-        default=[35, 40, 25],
-        metavar=("AESTHETIC", "FAMILY", "TECHNICAL"),
-        help="relative weights (35 40 25)",
-    )
     select.add_argument(
         "--similarity",
         type=float,
@@ -94,7 +107,7 @@ def run(args: argparse.Namespace) -> None:
     )
 
     if selecting:
-        directions = model.scoring_directions(args.threads, args.prompts.expanduser())
+        directions = model.scoring_directions(args.threads, args.categories)
     vision = model.session("vision", args.threads)
     ready = perf_counter()
     print(f"MobileCLIP-S0 ready in {ready - scanned:.2f}s", flush=True)
