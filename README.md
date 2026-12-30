@@ -42,6 +42,21 @@ Choose a **new or empty** output directory. Copies preserve the full resolution,
 - `--similarity` controls how closely photos can resemble each other. Lower the default of `0.92` for more variety. Raise it to allow more similar shots. If too few distinct photos remain, the selector returns fewer than requested.
 - Smaller folders receive a share based on the square root of their photo count. This helps smaller events appear alongside larger ones.
 
+## Review the selection
+
+Each selection creates `report.html` in the output folder. Open it in your browser to see the contact sheet, filter by folder, or sort by date, overall score or any YAML category.
+
+```sh
+# Open the report from the example above on macOS
+open ~/Selected/report.html
+```
+
+Select a thumbnail to see the full frame, compare category scores and read the closest positive prompt for each category. These descriptions come directly from your YAML file. Use the arrow keys to browse and Escape to close. The **Scoring guide** shows both positive and negative prompts and the weights used for this run.
+
+Scores are percentiles across all readable photos, before similarity filtering and folder balancing. A score of 85 means the photo ranked above roughly 85% of the collection. Scores change with the collection.
+
+The report works offline and contains thumbnails, folder names, dates and prompts. Keep it alongside the copies for full-resolution links. Add `--no-report` to export only photos.
+
 ## Example use cases
 
 ### Create a travel slideshow

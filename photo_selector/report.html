@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Photo selection</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#1d2826;--muted:#606b67;--line:#d9dcd5;--green:#146653;--paper:#f8f8f4}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+main{width:min(92%,1440px);margin:auto;padding-bottom:60px}
+header,.row,.tools,.controls,footer{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{height:74px;border-bottom:1px solid var(--line)}
+.brand{display:flex;gap:10px;align-items:center;font-weight:650;letter-spacing:-.3px;font-size:17px}
+small,.meta,footer{color:var(--muted);font-size:13px}
+h1,h2,p{margin:0}
+h1,h2,.num{font-family:Georgia,serif;font-weight:400}
+h1{font-size:clamp(44px,5vw,76px);letter-spacing:-.045em;line-height:1.08;overflow-wrap:anywhere}
+h2{font-size:30px;letter-spacing:-1px}
+.eyebrow{font:600 11px/1.4 ui-monospace,monospace;text-transform:uppercase;letter-spacing:1.6px;color:var(--green)}
+.hero{padding:42px 0;display:grid;grid-template-columns:1fr auto;align-items:end;gap:28px}
+.hero .eyebrow{margin-bottom:12px}
+.stats{display:flex;gap:28px}
+.stat{border-left:1px solid var(--line);padding-left:24px}
+.num{font-size:38px;line-height:1.2;font-variant-numeric:lining-nums}
+.stat:first-child .num{color:var(--green)}
+button,select,a{font:inherit;color:inherit;cursor:pointer}
+button,select{border:1px solid var(--line);border-radius:8px;background:white;padding:9px 13px;font-size:14px;max-width:100%}
+button:hover,select:hover{border-color:var(--green)}
+button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #d78345;outline-offset:3px}
+.tools{flex-wrap:wrap;padding:22px 0;border-top:1px solid var(--line)}
+.controls{gap:8px;flex-wrap:wrap}
+.primary{color:white;background:var(--green);border-color:var(--green)}
+.primary:hover{background:#104c40}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:22px}
+.card{padding:0;text-align:left;overflow:hidden;border-radius:13px;transition:box-shadow .16s,transform .16s}
+.card:hover{transform:translateY(-3px);box-shadow:0 10px 24px #172b2115}
+.frame{position:relative;background:#e4e6df}
+.frame img{width:100%;aspect-ratio:3/2;object-fit:cover;display:block}
+.badge{position:absolute;top:13px;left:13px;padding:4px 9px;border-radius:5px;background:#172522d9;color:white;font:12px ui-monospace,monospace}
+.body{padding:17px 18px 19px}
+.file{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.score{color:var(--green);font-size:18px;font-weight:650;white-space:nowrap}
+.meta{margin:1px 0 15px;overflow-wrap:anywhere}
+.bar{display:grid;grid-template-columns: minmax(0,1.15fr) 1fr 32px;align-items:center;gap:10px;font-size:13px;margin-top:6px}
+.bar span:first-child{text-transform:capitalize;overflow-wrap:anywhere}
+.track{background:#e8ede8;height:5px;border-radius:5px}
+.fill{background:#438574;height:100%;border-radius:5px}
+.value{text-align:right;font-variant-numeric:tabular-nums}
+footer{margin-top:32px;padding-top:20px;border-top:1px solid var(--line);flex-wrap:wrap}
+dialog{border:none;background:white;color:inherit;width:min(94vw,1050px);max-height:92dvh;border-radius:16px;padding:0;box-shadow:0 24px 80px #0003}
+dialog::backdrop{background:#0d1919b5;backdrop-filter:blur(4px)}
+dialog header{padding:0 22px;height:62px;position:sticky;top:0;background:white;z-index:1}
+dialog button{padding:5px 12px;font-size:18px}
+.detail{display:grid;grid-template-columns:55% 45%}
+.detail img{background:#18201f;width:100%;height:100%;max-height:75vh;object-fit:contain}
+.panel{padding:26px;overflow-wrap:anywhere}
+.panel h2{font-size:24px;line-height:1.2}
+.panel p{margin:10px 0 20px}
+.panel .bar{margin-top:16px;font-weight:600}
+.panel small{display:block;margin:4px 0}
+a{color:var(--green);text-underline-offset:4px}
+#settings{width:min(94vw,660px)}
+details{padding:13px 0;border-top:1px solid var(--line)}
+summary{cursor:pointer;font-weight:600;text-transform:capitalize}
+ul{margin:6px 0 10px;padding-left:22px}
+@media(max-width:950px){.hero,.detail{grid-template-columns:1fr}.stats{gap:0;justify-content:space-between}.stat{padding:0;border:none}.detail img{height:38vh}.hero{padding:25px 0}.num{font-size:29px}}
+@media(max-width:580px){header{height:58px}.brand{font-size:15px}.stat small,header small{font-size:11px}.controls{width:100%}.controls select{flex:1;min-width:0}.tools{gap:8px}.panel{padding:18px}#grid{gap:16px}}
+</style>
+<main>
+<header>
+<div class="brand"><svg width="29" height="29" viewBox="0 0 32 32" fill="none" stroke="#146653" stroke-width="2.4" aria-hidden="true"><rect x="3" y="3" width="26" height="26" rx="8"/><circle cx="16" cy="16" r="7"/><circle cx="24" cy="8" r="1" fill="#146653"/></svg>Local Photo Selector</div>
+<small id="created"></small>
+</header>
+<section class="hero"><div><div class="eyebrow">Selection report</div><h1 id="title"></h1></div><div class="stats" id="stats"></div></section>
+<div class="tools">
+<div class="row"><h2>Contact sheet</h2><small id="count" aria-live="polite"></small></div>
+<div class="controls">
+<select aria-label="Filter by folder" id="folder"><option value="">All folders</option></select>
+<select aria-label="Sort photos" id="sort"><option value="date">Chronological</option><option value="score">Highest score</option></select>
+<button class="primary" id="explain">Scoring guide</button>
+</div></div>
+<section id="grid"></section>
+<footer><span id="summary"></span><span>MobileCLIP-S0 · Processed locally</span></footer>
+</main>
+<dialog id="viewer" aria-label="Photo details">
+<header><span id="position"></span><div class="row"><button id="prev" aria-label="Previous photo">←</button><button id="next" aria-label="Next photo">→</button><button aria-label="Close" onclick="this.closest('dialog').close()">×</button></div></header>
+<div class="detail"><img id="large" alt=""><div class="panel" id="info"></div></div>
+</dialog>
+<dialog id="settings" aria-label="Scoring guide">
+<header><h2>Scoring guide</h2><button aria-label="Close" onclick="this.closest('dialog').close()">×</button></header>
+<div class="panel">
+<b>How to read the scores</b>
+<p>Each score is a percentile among all readable photos in this run. A score of 85 means the photo ranked above roughly 85% of them. Tied photos share the middle rank.</p>
+<p>The model compares each photo with positive and negative descriptions. It subtracts the average negative match from the average positive match. The overall score ranks the weighted combination of standardized category scores. Similarity filtering and folder balance then determine which photos are copied.</p>
+<p id="settingsText"></p><div id="prompts"></div>
+</div></dialog>
+<script type="application/json" id="data">__REPORT_DATA__</script>
+<script>
+const data = JSON.parse(document.getElementById('data').textContent);
+const $ = id => document.getElementById(id);
+function add(parent, tag, text='', cls='') {
+  const el=document.createElement(tag);
+  el.className=cls; el.textContent=text; parent.append(el); return el;
+}
+const cats=data.categories, photos=data.photos;
+document.title=$('title').textContent=data.title;
+$('created').textContent=data.created;
+for(const [label,value] of [['Selected',photos.length],['Analyzed',data.analyzed],['Similar shots',data.similar],['Skipped',data.skipped]]) {
+  const box=add($('stats'),'div','','stat');
+  add(box,'div',value.toLocaleString(),'num'); add(box,'small',label);
+}
+$('summary').textContent='Target '+data.target+' · Similarity cutoff '+data.cutoff+' · Selection and export '+data.seconds.toFixed(1)+' s';
+$('settingsText').textContent=$('summary').textContent;
+for(const folder of [...new Set(photos.map(p=>p.folder))].sort())
+  $('folder').add(new Option(folder==='.'?'Source folder':folder,folder));
+cats.forEach((cat,i)=>{
+  $('sort').add(new Option('Highest '+cat.name,i));
+  const section=add($('prompts'),'details');
+  add(section,'summary',cat.name+' · '+(100*cat.weight).toFixed(1)+'% weight');
+  for(const key of ['positive','negative']) {
+    add(section,'small',key==='positive'?'Positive':'Negative');
+    const list=add(section,'ul');
+    cat[key].forEach(t=>add(list,'li',t));
+  }
+});
+$('explain').onclick=()=>$('settings').showModal();
+let visible=[],current=0;
+function bars(parent,p,detail) {
+  cats.forEach((cat,i)=>{
+    const row=add(parent,'div','','bar');
+    add(row,'span',cat.name);
+    add(add(row,'div','','track'),'div','','fill').style.width=p.ranks[i]+'%';
+    add(row,'span',Math.round(p.ranks[i]),'value');
+    if(detail) add(parent,'small','Closest positive prompt · “'+cat.positive[p.matches[i]]+'”');
+  });
+}
+function render(){
+  const order=$('sort').value;
+  visible=photos.filter(p=>!$('folder').value || p.folder===$('folder').value);
+  if(order!=='date'){
+    const value=p=>order==='score'?p.score:p.ranks[Number(order)];
+    visible.sort((a,b)=>value(b)-value(a));
+  }
+  $('grid').replaceChildren();
+  $('count').textContent=visible.length+' of '+photos.length;
+  visible.forEach((p,i)=>{
+    const card=add($('grid'),'button','','card');
+    const frame=add(card,'div','','frame');
+    const img=add(frame,'img'); img.loading='lazy'; img.alt=''; img.src='data:image/jpeg;base64,'+p.thumb;
+    add(frame,'span','#'+p.file.split('_')[0],'badge');
+    const body=add(card,'div','','body'), row=add(body,'div','','row');
+    add(row,'span',p.file,'file');
+    add(row,'span',Math.round(p.score)+'/100','score').title='Overall percentile';
+    add(body,'div',p.date+' · '+(p.folder==='.'?'Source folder':p.folder),'meta');
+    bars(body,p,false);
+    card.onclick=()=>show(i);
+  });
+}
+function show(index){
+  current=(index+visible.length)%visible.length;
+  const p=visible[current], info=$('info');
+  $('position').textContent=(current+1)+' / '+visible.length;
+  $('large').src='data:image/jpeg;base64,'+p.thumb;
+  $('large').alt=p.file;
+  info.replaceChildren();
+  add(info,'h2',p.file);
+  add(info,'div',p.date+' · '+(p.folder==='.'?'Source folder':p.folder),'meta');
+  add(info,'div','Overall percentile · '+p.score,'eyebrow');
+  bars(info,p,true);
+  add(info,'p','Descriptions come from your prompts. They show the closest matches, even when a score is low.','meta');
+  add(info,'a','Open full resolution ↗').href='./'+p.url;
+  $('prev').disabled=$('next').disabled=visible.length===1;
+  if(!$('viewer').open) $('viewer').showModal();
+  $('viewer').scrollTop=0;
+}
+$('folder').onchange=$('sort').onchange=render;
+$('prev').onclick=()=>show(current-1);
+$('next').onclick=()=>show(current+1);
+$('viewer').onkeydown=e=>{
+  if(e.key==='ArrowRight') show(current+1);
+  if(e.key==='ArrowLeft') show(current-1);
+};
+render();
+</script>
+</html>

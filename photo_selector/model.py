@@ -77,14 +77,21 @@ def session(name: str, threads: int) -> ort.InferenceSession:
     return ort.InferenceSession(str(path), options, providers=["CPUExecutionProvider"])
 
 
-def scoring_directions(threads: int, categories: list[Category]) -> np.ndarray:
+@dataclass(frozen=True)
+class PromptVectors:
+    directions: np.ndarray
+    positive: list[np.ndarray]
+
+
+def scoring_directions(threads: int, categories: list[Category]) -> PromptVectors:
     groups = [group for c in categories for group in (c.positive, c.negative)]
     text = session("text", threads)
     ids = prompt_tokens([prompt for group in groups for prompt in group])
     vectors = normalize(text.run(["text_embeds"], {"input_ids": ids})[0])
     boundaries = np.cumsum([len(group) for group in groups])[:-1]
-    means = np.stack([group.mean(axis=0) for group in np.split(vectors, boundaries)])
-    return means[::2] - means[1::2]
+    parts = np.split(vectors, boundaries)
+    means = np.stack([group.mean(axis=0) for group in parts])
+    return PromptVectors(means[::2] - means[1::2], parts[::2])
 
 
 def batch_pixels(previews: tuple[np.ndarray, ...]) -> np.ndarray:

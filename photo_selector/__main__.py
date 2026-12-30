@@ -10,7 +10,7 @@ from time import perf_counter
 
 import numpy as np
 
-from . import model
+from . import model, report
 from .photos import check_output, discover, export, previews
 from .selection import balanced, distinct, scores
 
@@ -68,8 +68,11 @@ def arguments(argv: list[str] | None) -> argparse.Namespace:
             default=min(6, max(1, (os.cpu_count() or 2) // 2)),
             help="CPU inference threads (half of logical CPUs, up to 6)",
         )
+    select.add_argument("--no-report", action="store_true", help="copy only the selected photos")
     select.add_argument("-o", "--output", type=Path, required=True, help="new or empty directory")
-    select.add_argument("-n", "--count", type=positive, required=True, help="target number of photos")
+    select.add_argument(
+        "-n", "--count", type=positive, required=True, help="target number of photos"
+    )
     select.add_argument(
         "--similarity",
         type=float,
@@ -107,7 +110,7 @@ def run(args: argparse.Namespace) -> None:
     )
 
     if selecting:
-        directions = model.scoring_directions(args.threads, args.categories)
+        prompts = model.scoring_directions(args.threads, args.categories)
     vision = model.session("vision", args.threads)
     ready = perf_counter()
     print(f"MobileCLIP-S0 ready in {ready - scanned:.2f}s", flush=True)
@@ -141,7 +144,7 @@ def run(args: argparse.Namespace) -> None:
     )
     if selecting:
         embeddings = model.normalize(np.concatenate(vectors))
-        quality = scores(embeddings, directions, args.weights)
+        quality = scores(embeddings, prompts.directions, args.weights)
         ranked = np.argsort(-quality, kind="stable")
         keep = distinct(embeddings, ranked, args.similarity)
         selected = balanced([photos[i] for i in keep], source, args.count)
@@ -154,8 +157,27 @@ def run(args: argparse.Namespace) -> None:
         if len(selected) < args.count:
             hint = " Try a higher --similarity." if len(keep) < n and args.similarity < 1 else ""
             print(f"Fewer distinct photos than requested.{hint}", file=sys.stderr)
-        export(selected, output)
+        copies = export(selected, output)
         print(f"Copied {len(selected)} photos to {output} in {perf_counter() - chosen:.2f}s")
+        if not args.no_report:
+            path = output / "report.html"
+            report.write(
+                path,
+                source,
+                copies,
+                photos,
+                embeddings,
+                quality,
+                prompts,
+                args.categories,
+                args.weights,
+                target=args.count,
+                skipped=len(paths) - n,
+                similar=n - len(keep),
+                cutoff=args.similarity,
+                seconds=perf_counter() - start,
+            )
+            print(f"Report: {path}")
     print(f"Total {perf_counter() - start:.2f}s")
 
 
