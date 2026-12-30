@@ -1,0 +1,153 @@
+"""Command line entry point for the local album selector."""
+
+import argparse
+import math
+import os
+import sys
+from itertools import batched
+from pathlib import Path
+from time import perf_counter
+
+import numpy as np
+
+from . import model
+from .photos import check_output, discover, export, previews
+from .selection import balanced, distinct, scores
+
+
+def positive(value: str) -> int:
+    number = int(value)
+    if number < 1:
+        raise argparse.ArgumentTypeError("must be a positive integer")
+    return number
+
+
+def arguments(argv: list[str] | None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        prog="python -m album", description="Local MobileCLIP-S0 family photo selector"
+    )
+    commands = parser.add_subparsers(dest="command", required=True)
+    select = commands.add_parser("select", help="copy an album in chronological order")
+    benchmark = commands.add_parser(
+        "benchmark", help="time up to 100 readable photos without copying"
+    )
+    for command in (select, benchmark):
+        command.add_argument("source", type=Path, help="directory to scan recursively")
+        command.add_argument("--batch-size", type=positive, default=2, help="images per batch (2)")
+        command.add_argument("--workers", type=positive, default=3, help="parallel loaders (3)")
+        command.add_argument(
+            "--threads",
+            type=positive,
+            default=min(6, max(1, (os.cpu_count() or 2) // 2)),
+            help="CPU inference threads (half of logical CPUs, up to 6)",
+        )
+    select.add_argument("-o", "--output", type=Path, required=True, help="new or empty directory")
+    select.add_argument("-n", "--count", type=positive, required=True, help="target album size")
+    select.add_argument(
+        "--weights",
+        type=float,
+        nargs=3,
+        default=[35, 40, 25],
+        metavar=("AESTHETIC", "FAMILY", "TECHNICAL"),
+        help="relative weights (35 40 25)",
+    )
+    select.add_argument(
+        "--similarity",
+        type=float,
+        default=0.92,
+        help="cosine cutoff for near duplicates (0.92, lower for more variety)",
+    )
+    args = parser.parse_args(argv)
+    if args.command == "select":
+        if not 0 < args.similarity <= 1:
+            parser.error("--similarity must be in (0, 1]")
+        if not all(math.isfinite(w) and w >= 0 for w in args.weights) or not any(args.weights):
+            parser.error(
+                "--weights must be finite and nonnegative with at least one positive value"
+            )
+        args.weights = [w / max(args.weights) for w in args.weights]
+    return args
+
+
+def run(args: argparse.Namespace) -> None:
+    start = perf_counter()
+    selecting = args.command == "select"
+    source = args.source.expanduser().resolve()
+    if selecting:
+        output = args.output.expanduser().resolve()
+        check_output(source, output)
+    paths = discover(source)
+    if not paths:
+        raise ValueError(f"No JPEG or PNG photographs found under {source}")
+    limit = len(paths) if selecting else min(100, len(paths))
+    scanned = perf_counter()
+    print(
+        f"Found {len(paths)} files in {scanned - start:.2f}s. "
+        f"Batch {args.batch_size}, {args.workers} loaders, {args.threads} inference threads.",
+        flush=True,
+    )
+
+    if selecting:
+        directions = model.scoring_directions(args.threads)
+    vision = model.session("vision", args.threads)
+    ready = perf_counter()
+    print(f"MobileCLIP-S0 ready in {ready - scanned:.2f}s", flush=True)
+
+    photos, vectors = [], []
+    inference = 0.0
+    last_update = ready
+    stream = previews(paths, args.workers, args.batch_size, limit)
+    for batch in batched(stream, args.batch_size):
+        items, images = zip(*batch)
+        photos.extend(items)
+        pixels = model.batch_pixels(images)
+        before = perf_counter()
+        vectors.append(vision.run(["image_embeds"], {"pixel_values": pixels})[0])
+        now = perf_counter()
+        inference += now - before
+        if now - last_update >= 1:
+            print(f"Encoded {len(photos)}/{limit} in {now - ready:.1f}s", file=sys.stderr)
+            last_update = now
+    if not photos:
+        raise ValueError("No readable JPEG or PNG photographs")
+    processed = perf_counter()
+    n = len(photos)
+    print(
+        f"Encoded {n} photos in {processed - ready:.2f}s including loading "
+        f"({n / (processed - ready):.2f} photos/s)"
+    )
+    print(
+        f"Image inference {inference:.2f}s ({n / inference:.2f} photos/s, "
+        f"{1000 * inference / n:.1f} ms/photo)"
+    )
+    if selecting:
+        embeddings = model.normalize(np.concatenate(vectors))
+        quality = scores(embeddings, directions, args.weights)
+        ranked = np.argsort(-quality, kind="stable")
+        keep = distinct(embeddings, ranked, args.similarity)
+        selected = balanced([photos[i] for i in keep], source, args.count)
+        chosen = perf_counter()
+        print(
+            f"Selected {len(selected)}/{args.count} from {len(keep)} distinct photos "
+            f"in {chosen - processed:.2f}s",
+            flush=True,
+        )
+        if len(selected) < args.count:
+            hint = " Try a higher --similarity." if len(keep) < n and args.similarity < 1 else ""
+            print(f"Fewer distinct photos than requested.{hint}", file=sys.stderr)
+        export(selected, output)
+        print(f"Copied {len(selected)} photos to {output} in {perf_counter() - chosen:.2f}s")
+    print(f"Total {perf_counter() - start:.2f}s")
+
+
+def main(argv: list[str] | None = None) -> int:
+    try:
+        run(arguments(argv))
+    except (OSError, ValueError, RuntimeError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
