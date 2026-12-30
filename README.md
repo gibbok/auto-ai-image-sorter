@@ -17,6 +17,12 @@ The default prompts are designed for general-purpose photo selections and work w
 
 See the [technical guide](docs/README.md) for the architecture diagram and a walkthrough of how the selector ranks photos, filters similar shots and balances folders.
 
+## Design trade-offs and limitations
+
+The selector prioritizes processing speed, privacy and simplicity over precise photographic quality assessment. MobileCLIP-S0 estimates quality through semantic image-text similarity rather than dedicated aesthetic models or pixel-level measurements. Reusing one image embedding for quality scoring and similarity filtering avoids additional image inference.
+
+Small, 256 × 256 center-cropped previews may miss subtle blur, noise, exposure problems and important details near the edges of a photo. Scores are relative to the collection, not objective quality measurements. Review selected originals at full resolution when technical quality matters, especially before printing.
+
 ## Install
 
 From the repository root with [uv](https://docs.astral.sh/uv/getting-started/installation/) installed, run the two setup commands while online.
