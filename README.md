@@ -67,7 +67,7 @@ The second command opens the report in your browser at `http://127.0.0.1:8080/`.
 | Overview | Drag left across the same photos to reveal green checks on selected shots and dim the rest. The sample includes both outcomes when available. See the selection funnel, color palette and top photos. |
 | Gallery | Search by folder or filename, resize tiles, sort by score and play a slideshow. |
 | Galaxy | Pan and zoom through all readable photos, inspect a point or replay the filtering stages. Positions approximate visual similarity. |
-| Similarity | Compare actual cosine scores and see which shot filtered out a similar one. |
+| Similarity | Pick a photo from the dropdown to compare cosine scores. A label like `6 filtered` counts all similar shots that photo filtered out, even when only a few are previewed. |
 | Quality | Compare category profiles, inspect score distributions and review the prompts and weights used. |
 | Coverage | Explore dates, folder shares and the calendar heatmap. |
 

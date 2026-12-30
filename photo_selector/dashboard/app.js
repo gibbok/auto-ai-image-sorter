@@ -623,30 +623,41 @@ function similarity(initial) {
   const panel = box(view, "dark"),
     head = box(panel, "row");
   add(head, "h2", "Similarity explorer");
-  const controls = box(head, "controls");
+  const controls = box(head, "controls photo-picker");
   const first = selected.find((p) => p.filtered.length) || selected[0];
   let focus = initial?.similarTo ? all[initial.similarTo[0]] : initial || first;
-  const prev = button(controls, "←", () => step(-1)),
-    name = add(controls, "span"),
-    next = button(controls, "→", () => step(1));
-  prev.disabled = next.disabled = selected.length === 1;
+  const choices = selected.includes(focus) ? selected : [focus, ...selected];
+  const prev = button(controls, "←", () => step(-1));
+  const picker = select(
+    controls,
+    "Choose a photo to compare",
+    choices.map((p) => {
+      const count = p.filtered.length;
+      return label(p) + (p.export ? "" : " · Outside quota") + (count ? " · " + count + " filtered" : "");
+    }),
+    (index) => {
+      focus = choices[index];
+      draw();
+    },
+  );
+  const next = button(controls, "→", () => step(1));
+  prev.setAttribute("aria-label", "Previous photo");
+  next.setAttribute("aria-label", "Next photo");
+  prev.disabled = next.disabled = choices.length === 1;
   const body = box(panel, "two"),
     orbit = box(body, "orbit"),
     compare = box(body);
   const caption = add(
     panel,
     "p",
-    "Choose a circle to compare it with the center. Orange outlines mark filtered shots. Use the gallery to explore a specific selection.",
+    "Choose a photo from the list, then a circle to compare it with the center. Orange outlines mark filtered shots.",
   );
   function step(delta) {
-    const index = selected.indexOf(focus);
-    focus = selected[(index + delta + selected.length) % selected.length];
+    focus = choices[(picker.selectedIndex + delta + choices.length) % choices.length];
     draw();
   }
   function draw() {
-    name.textContent = label(focus);
-    name.className = "name";
-    name.style.maxWidth = "45vw";
+    picker.selectedIndex = choices.indexOf(focus);
     orbit.replaceChildren();
     compare.replaceChildren();
     const pairs = [...focus.filtered.slice(0, 3), ...(focus.nearest || [])].slice(0, 6);
