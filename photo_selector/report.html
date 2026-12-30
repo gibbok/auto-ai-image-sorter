@@ -228,7 +228,10 @@ function show(index){
   bars(info,p,true);
   add(info,'p','Descriptions come from your prompts. They show the closest matches, even when a score is low.','meta');
   const actions=add(info,'div','','controls');
-  add(actions,'a','Open full resolution ↗').href='./'+p.url;
+  const link=add(actions,'a','Open full resolution ↗');
+  link.href='./'+p.url;
+  link.target='_blank';
+  link.rel='noopener';
   if(p.filtered.length || p.nearby.length){
     const explore=add(actions,'button','Compare similar photos','primary');
     explore.style.fontSize='14px';
