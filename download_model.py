@@ -1,4 +1,4 @@
-"""One-time installation. The album commands have no network code."""
+"""One-time installation. The selection and benchmark commands have no network code."""
 
 import hashlib
 import shutil

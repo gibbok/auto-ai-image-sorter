@@ -1,6 +1,19 @@
-# Family album selector
+# Local Photo Selector
 
-Pick a chronological print album from a directory of JPEG and PNG photos. Selection and benchmarking run locally on CPU. No accounts, uploads, database or saved photo embeddings.
+Choose the best photos from a folder and its subfolders. Set a target count and the tool copies a varied selection of full-resolution JPEGs and PNGs in chronological order. Your originals stay in place.
+
+MobileCLIP-S0 runs locally on your CPU. It ranks photos by composition, subject clarity and technical quality, filters similar shots and balances the selection across folders. You can [customize the scoring criteria](#customize-the-prompts) in YAML.
+
+## What can I use it for?
+
+| Use case | Example |
+|---|---|
+| [Travel slideshow](#create-a-travel-slideshow) | Pick 30 photos from a trip while limiting repeated views of the same landmark. |
+| [Photography portfolio](#shortlist-portfolio-candidates) | Shortlist 15 shots with strong composition and lighting. |
+| [Event highlights](#select-event-highlights) | Choose 40 photos across sessions, including smaller workshops. |
+| [Printed family album](#print-a-family-photo-album) | Use an optional preset to favor candid moments and group portraits. |
+
+See the [technical guide](docs/README.md) for the architecture diagram and a walkthrough of how the selector ranks photos, filters similar shots and balances folders.
 
 ## Install
 
@@ -17,29 +30,100 @@ Tested on Intel macOS 15.8.5 with Python 3.12. The lock pins [ONNX Runtime 1.22.
 
 ## Select photos
 
+Select up to 50 photos from your library and copy them in chronological order.
+
 ```sh
-uv run --offline python -m album select ~/Pictures/Family -n 120 -o ~/Albums/Family
-
-# Start at any level. Every subfolder below this one is included.
-uv run --offline python -m album select "$HOME/Pictures/Family/2025/Summer trip" \
-  --count 30 --output ~/Albums/Summer
-
-# Increase the family weight and filter similar shots more aggressively.
-uv run --offline python -m album select ~/Pictures/Family \
-  -n 80 -o ~/Albums/Portraits --weights 25 55 20 --similarity 0.88
+uv run --offline python -m photo_selector select ~/Pictures -n 50 -o ~/Selected
 ```
 
-Choose a **new or empty** output directory. The CLI copies original files byte for byte with their embedded metadata, including GPS if present, and preserves modification times. Numbered filenames sort by EXIF capture time, then fall back to digitization time, EXIF date and file modification time when needed. Dates without a time zone use local time. Source files are never changed. Symlinks are skipped and unreadable photos produce warnings.
+Choose a **new or empty** output directory. Copies preserve the full resolution, modification time and embedded metadata, including GPS coordinates. Numbered filenames sort by capture time when available. The selector skips symlinks, reports unreadable files and leaves originals untouched.
 
-- `--weights` sets relative **aesthetic, family, technical** weights (default `35 40 25`). MobileCLIP-S0 compares one embedding per photo to positive and negative descriptions. Scores are standardized within the collection. Family relevance estimates the scene, without identifying relatives. Technical quality is a visual estimate from a 256 px center crop. Check sharpness and print resolution before ordering.
-- `--similarity` sets the cosine cutoff (default `0.92`). Higher-scoring photos win across the entire tree. If too few distinct photos remain, the album is smaller than requested. Raise the cutoff to allow more similar shots.
-- Each folder shares its slots among its direct photos and child folders in proportion to the square root of their remaining photo counts. This gives smaller events a larger share than simple proportional allocation.
+- `--weights` adjusts the importance of **aesthetics, subject clarity and technical quality**, in that order. The default weights are `35 40 25`.
+- `--similarity` controls how closely photos can resemble each other. Lower the default of `0.92` for more variety. Raise it to allow more similar shots. If too few distinct photos remain, the selector returns fewer than requested.
+- Smaller folders receive a share based on the square root of their photo count. This helps smaller events appear alongside larger ones.
+
+## Example use cases
+
+### Create a travel slideshow
+
+Start inside a trip folder and include all its subfolders. A lower similarity cutoff helps avoid repeated views of the same landmark.
+
+```sh
+uv run --offline python -m photo_selector select "$HOME/Pictures/Travel/Italy" \
+  -n 30 -o ~/Selected/Slideshow --similarity 0.88
+```
+
+### Shortlist portfolio candidates
+
+Give composition and lighting more weight when choosing 15 photos for review.
+
+```sh
+uv run --offline python -m photo_selector select ~/Pictures/Projects \
+  -n 15 -o ~/Selected/Portfolio --weights 60 15 25
+```
+
+### Select event highlights
+
+Start with a folder that contains a subfolder for each session. The selector shares the available places across sessions so a long keynote has less chance of crowding out a short workshop.
+
+```sh
+uv run --offline python -m photo_selector select ~/Pictures/Conference \
+  -n 40 -o ~/Selected/Highlights
+```
+
+### Print a family photo album
+
+The [family preset](examples/family.yaml) favors candid moments and group portraits. Use it to choose up to 120 photos for printing.
+
+```sh
+uv run --offline python -m photo_selector select ~/Pictures/Family \
+  -n 120 -o ~/Selected/Prints --prompts examples/family.yaml
+```
+
+The model estimates family scenes from visual cues and cannot identify your relatives. Review the full-size copies for sharpness and print resolution before ordering.
+
+## Customize the prompts
+
+Selection uses [photo_selector/prompts.yaml](photo_selector/prompts.yaml) by default. To customize it, copy the file and edit the descriptions in your copy.
+
+```sh
+cp photo_selector/prompts.yaml my-prompts.yaml
+```
+
+Add, rename, reorder or remove categories in your copy. For example, append this fourth category to favor outdoor scenes.
+
+```yaml
+outdoors:
+  weight: 20
+  positive:
+    - "People hiking together in the mountains"
+    - "A forest trail through the hills"
+  negative:
+    - "An indoor scene"
+```
+
+Each top-level key names a category. Include at least one category, with at least one positive and one negative description each. Keep each description within 75 CLIP tokens. The model averages the two lists separately and subtracts the negative average from the positive one.
+
+Weights are relative and need not total 100. An omitted `weight` defaults to 1, so older custom files without weights give all categories equal importance. Use nonnegative numbers with at least one positive weight.
+
+```sh
+# Show the category order and default weights for your file
+uv run --offline python -m photo_selector select --prompts my-prompts.yaml --help
+
+# Use the weights from your file
+uv run --offline python -m photo_selector select ~/Pictures/Travel \
+  -n 50 -o ~/Selected/Outdoors --prompts my-prompts.yaml
+
+# Override all four weights in file order for this run
+uv run --offline python -m photo_selector select ~/Pictures/Travel \
+  -n 50 -o ~/Selected/Hiking --prompts my-prompts.yaml --weights 25 30 15 30
+```
 
 ## Benchmark and test
 
 ```sh
-uv run --offline python -m album benchmark ~/Pictures/Family
-uv run --offline python -m album benchmark ~/Pictures/Family --batch-size 4 --threads 6 --workers 3
+uv run --offline python -m photo_selector benchmark ~/Pictures/Travel
+uv run --offline python -m photo_selector benchmark ~/Pictures/Travel --batch-size 4 --threads 6 --workers 3
 uv run --offline python -m unittest -v
 ```
 
