@@ -44,7 +44,38 @@ Choose a **new or empty** output directory. Copies preserve the full resolution,
 
 ## Review the selection
 
-Each selection creates `report.html` in the output folder. Open it in your browser to see the contact sheet, filter by folder, or sort by date, overall score or any YAML category.
+Choose how much detail to keep with the exported photos.
+
+| Option | Output | How to open |
+|---|---|---|
+| `--report standard` (default) | One `report.html` contact sheet | Open the file directly |
+| `--report full` | Six interactive views in a `report/` folder | Run `serve` on the output directory |
+| `--no-report` | Photos only | Open the output directory |
+
+### Full dashboard
+
+```sh
+uv run --offline python -m photo_selector select ~/Pictures/Travel \
+  -n 100 -o ~/Selected/Travel --report full
+uv run --offline python -m photo_selector serve ~/Selected/Travel
+```
+
+The second command opens the report in your browser at `http://127.0.0.1:8080/`. Leave the terminal running while you browse. Press Ctrl+C to stop the server. Run `serve` again to reopen the report without repeating selection. If the port is busy, add `--port 0` to choose a free port. Use `--no-open` to print the address without launching a browser.
+
+| Tab | What to explore |
+|---|---|
+| Overview | Drag the slider across source and selected samples. See the selection funnel, color palette and top photos. |
+| Gallery | Search by folder or filename, resize tiles, sort by score and play a slideshow. |
+| Galaxy | Pan and zoom through all readable photos, inspect a point or replay the filtering stages. Positions approximate visual similarity. |
+| Similarity | Compare actual cosine scores and see which shot filtered out a similar one. |
+| Quality | Compare category profiles, inspect score distributions and review the prompts and weights used. |
+| Coverage | Explore dates, folder shares and the calendar heatmap. |
+
+**The full dashboard includes previews of every readable photo**, including unselected shots, along with filenames, relative folders, dates, scores and prompts. Keep the report folder with the exported photos for full-resolution links. To share only your picks, share the exported image files.
+
+### Standard report
+
+By default, selection creates `report.html` in the output folder. Open it in your browser to see the contact sheet, filter by folder, or sort by date, overall score or any YAML category.
 
 ```sh
 # Open the report from the example above on macOS

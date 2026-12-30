@@ -10,6 +10,7 @@ from urllib.parse import quote
 import numpy as np
 from PIL import Image, ImageOps
 
+from . import dashboard
 from .model import Category, PromptVectors
 from .photos import Photo
 
@@ -52,6 +53,7 @@ def write(
     categories: list[Category],
     weights: list[float],
     groups: dict[int, list[tuple[int, float]]],
+    miniatures: list[bytes] | None = None,
     **stats,
 ) -> None:
     indices = {photo: i for i, photo in enumerate(photos)}
@@ -60,8 +62,9 @@ def write(
     ranks = np.column_stack([percentiles(column) for column in contrasts.T])
     overall = percentiles(quality)
     # Keep one matching phrase per category, using the same normalized vectors as scoring.
+    match_vectors = embeddings if miniatures is not None else embeddings[selected]
     matches = np.column_stack(
-        [(embeddings[selected] @ positives.T).argmax(axis=1) for positives in prompts.positive]
+        [(match_vectors @ positives.T).argmax(axis=1) for positives in prompts.positive]
     )
     data = dict(
         stats,
@@ -80,6 +83,22 @@ def write(
         photos=[],
     )
     nearby = neighbors(embeddings[selected])
+    if miniatures is not None:
+        dashboard.build(
+            path,
+            source,
+            data,
+            photos,
+            copies,
+            miniatures,
+            embeddings,
+            overall,
+            ranks,
+            matches,
+            groups,
+            dict(zip(selected, nearby)),
+        )
+        return
     for row, (photo, copy) in enumerate(copies.items()):
         i = selected[row]
         rejected = sorted(groups.get(i, []), key=lambda pair: -pair[1])
