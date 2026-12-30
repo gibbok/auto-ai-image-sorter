@@ -1,44 +1,51 @@
 """CPU inference with the two encoders of MobileCLIP-S0."""
 
-import json
 from pathlib import Path
 
 import numpy as np
 import onnxruntime as ort
+import yaml
+from tokenizers import Tokenizer
 
 MODELS = Path(__file__).resolve().parent.parent / "models"
 
-# Each row has two positive and two negative descriptions, in weight order.
-PROMPTS = (
-    (
-        "a beautiful photograph with excellent composition and lighting",
-        "an artistic photo with rich colors and a striking subject",
-        "a boring photo with poor composition and messy clutter",
-        "an ugly badly framed snapshot",
-    ),
-    (
-        "a candid family photo of people sharing a special moment",
-        "a family portrait of smiling children parents and grandparents",
-        "a photo of an empty place without people",
-        "a screenshot of text or a document",
-    ),
-    (
-        "a sharp detailed photograph in clear focus",
-        "a well exposed photo with crisp details",
-        "a blurry photo out of focus with motion blur",
-        "a dark noisy or badly lit photo with washed out details",
-    ),
-)
+DEFAULT_PROMPTS = Path(__file__).with_name("prompts.yaml")
+CRITERIA = ("aesthetic", "family", "technical")  # CLI weight order
 
 
-def prompt_tokens() -> np.ndarray:
-    # The fixed lowercase prompts use only whole-word CLIP tokens. Zero is padding.
-    vocab = json.loads((MODELS / "tokenizer.json").read_bytes())["model"]["vocab"]
-    prompts = [text for row in PROMPTS for text in row]
+def load_prompts(path: Path) -> list[list[str]]:
+    try:
+        config = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except yaml.YAMLError as exc:
+        raise ValueError(f"Invalid YAML in {path}: {exc}") from exc
+    if not isinstance(config, dict) or set(config) != set(CRITERIA):
+        raise ValueError(f"{path} must contain exactly {', '.join(CRITERIA)}")
+
+    groups = []
+    for criterion in CRITERIA:
+        section = config[criterion]
+        if not isinstance(section, dict) or set(section) != {"positive", "negative"}:
+            raise ValueError(f"{path}: {criterion} requires positive and negative lists")
+        for polarity in ("positive", "negative"):
+            texts = section[polarity]
+            if (
+                not isinstance(texts, list)
+                or not texts
+                or not all(isinstance(t, str) and t.strip() for t in texts)
+            ):
+                raise ValueError(f"{path}: {criterion}.{polarity} needs a nonempty list of strings")
+            groups.append([t.strip() for t in texts])
+    return groups
+
+
+def prompt_tokens(prompts: list[str]) -> np.ndarray:
+    tokenizer = Tokenizer.from_file(str(MODELS / "tokenizer.json")).compile()
     ids = np.zeros((len(prompts), 77), dtype=np.int64)
-    for row, text in zip(ids, prompts):
-        words = [vocab[word + "</w>"] for word in text.split()]
-        row[: len(words) + 2] = [49406, *words, 49407]
+    for row, prompt in zip(ids, prompts):
+        tokens = tokenizer.encode(prompt).ids
+        if len(tokens) > len(row):
+            raise ValueError(f"Prompt exceeds 75 content tokens: {prompt[:60]!r}")
+        row[: len(tokens)] = tokens
     return ids
 
 
@@ -55,11 +62,14 @@ def session(name: str, threads: int) -> ort.InferenceSession:
     return ort.InferenceSession(str(path), options, providers=["CPUExecutionProvider"])
 
 
-def scoring_directions(threads: int) -> np.ndarray:
+def scoring_directions(threads: int, path: Path = DEFAULT_PROMPTS) -> np.ndarray:
+    groups = load_prompts(path)
     text = session("text", threads)
-    vectors = text.run(["text_embeds"], {"input_ids": prompt_tokens()})[0]
-    groups = normalize(vectors).reshape(len(PROMPTS), 4, -1)
-    return groups[:, :2].mean(axis=1) - groups[:, 2:].mean(axis=1)
+    ids = prompt_tokens([prompt for group in groups for prompt in group])
+    vectors = normalize(text.run(["text_embeds"], {"input_ids": ids})[0])
+    boundaries = np.cumsum([len(group) for group in groups])[:-1]
+    means = np.stack([group.mean(axis=0) for group in np.split(vectors, boundaries)])
+    return means[::2] - means[1::2]
 
 
 def batch_pixels(previews: tuple[np.ndarray, ...]) -> np.ndarray:

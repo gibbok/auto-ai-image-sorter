@@ -35,6 +35,32 @@ Choose a **new or empty** output directory. The CLI copies original files byte f
 - `--similarity` sets the cosine cutoff (default `0.92`). Higher-scoring photos win across the entire tree. If too few distinct photos remain, the album is smaller than requested. Raise the cutoff to allow more similar shots.
 - Each folder shares its slots among its direct photos and child folders in proportion to the square root of their remaining photo counts. This gives smaller events a larger share than simple proportional allocation.
 
+## Customize the prompts
+
+Selection uses [album/prompts.yaml](album/prompts.yaml) by default. To customize it, copy the file and edit the descriptions in your copy.
+
+```sh
+cp album/prompts.yaml my-prompts.yaml
+```
+
+For example, replace the `family` section with this one to favor candid moments. Keep the `aesthetic` and `technical` sections in the file.
+
+```yaml
+family:
+  positive:
+    - "Grandparents playing with their grandchildren"
+    - "People laughing together at the dinner table"
+  negative:
+    - "A posed group portrait in a studio"
+```
+
+```sh
+uv run --offline python -m album select ~/Pictures/Family \
+  -n 50 -o ~/Albums/Candid --prompts my-prompts.yaml
+```
+
+The custom file replaces all defaults for that run. Each category needs at least one description in each list. Keep each description within 75 CLIP tokens. The model averages the positive and negative lists separately and subtracts the negative average from the positive one. Use `--weights` to adjust the influence of each category.
+
 ## Benchmark and test
 
 ```sh

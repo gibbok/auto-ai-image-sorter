@@ -44,6 +44,12 @@ def arguments(argv: list[str] | None) -> argparse.Namespace:
     select.add_argument("-o", "--output", type=Path, required=True, help="new or empty directory")
     select.add_argument("-n", "--count", type=positive, required=True, help="target album size")
     select.add_argument(
+        "--prompts",
+        type=Path,
+        default=model.DEFAULT_PROMPTS,
+        help="custom YAML prompt file (default: album/prompts.yaml)",
+    )
+    select.add_argument(
         "--weights",
         type=float,
         nargs=3,
@@ -88,7 +94,7 @@ def run(args: argparse.Namespace) -> None:
     )
 
     if selecting:
-        directions = model.scoring_directions(args.threads)
+        directions = model.scoring_directions(args.threads, args.prompts.expanduser())
     vision = model.session("vision", args.threads)
     ready = perf_counter()
     print(f"MobileCLIP-S0 ready in {ready - scanned:.2f}s", flush=True)

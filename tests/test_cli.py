@@ -56,6 +56,63 @@ class CliTests(unittest.TestCase):
         self.assertIn("wrong.png", self.stderr.getvalue())
         self.assertIn("Fewer distinct", self.stderr.getvalue())
 
+    def test_invalid_prompts_fail_before_inference(self):
+        Image.new("RGB", (8, 8)).save(self.source / "photo.jpg")
+        path = self.root / "custom.yaml"
+        command = [
+            "select",
+            str(self.source),
+            "-o",
+            str(self.out),
+            "-n",
+            "1",
+            "--prompts",
+            str(path),
+        ]
+        with patch.object(model, "session") as session:
+            for content in ("family: [", "{}", "family: null\naesthetic: {}\ntechnical: {}"):
+                path.write_text(content)
+                self.assertEqual(main(command), 1)
+            session.assert_not_called()
+        self.assertFalse(self.out.exists())
+
+    @unittest.skipUnless(
+        (model.MODELS / "text_model.onnx").is_file(), "install MobileCLIP-S0 first"
+    )
+    def test_custom_prompts_control_ranking_with_unequal_lists(self):
+        for color in ("red", "blue"):
+            Image.new("RGB", (256, 256), color).save(self.source / f"{color}.png")
+        path = self.root / "custom.yaml"
+        path.write_text("""
+technical:
+  negative: ["A blurry image"]
+  positive: ["Sharp details"]
+family:
+  negative: ["A photo of the color red"]
+  positive: ["A photo of the color blue", "Blue!"]
+aesthetic:
+  positive: ["A photo of the color red"]
+  negative: ["A photo of the color blue"]
+""")
+        status = main(
+            [
+                "select",
+                str(self.source),
+                "-o",
+                str(self.out),
+                "-n",
+                "1",
+                "--prompts",
+                str(path),
+                "--weights",
+                "0",
+                "1",
+                "0",
+            ]
+        )
+        self.assertEqual(status, 0, self.stderr.getvalue())
+        self.assertTrue((self.out / "0001_blue.png").exists())
+
     def test_benchmark_uses_100_readable_images_and_writes_nothing(self):
         (self.source / "0.jpg").touch()
         for i in range(101):
