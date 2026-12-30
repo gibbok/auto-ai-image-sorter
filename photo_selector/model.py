@@ -1,7 +1,7 @@
 """CPU inference with the two encoders of MobileCLIP-S0."""
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
@@ -53,6 +53,22 @@ def load_prompts(path: Path) -> list[Category]:
     return categories
 
 
+def load_themes(path: Path) -> dict[str, str]:
+    try:
+        themes = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except yaml.YAMLError as exc:
+        raise ValueError(f"Invalid YAML in {path}: {exc}") from exc
+    if (
+        not isinstance(themes, dict)
+        or not themes
+        or not all(
+            isinstance(value, str) and value.strip() for pair in themes.items() for value in pair
+        )
+    ):
+        raise ValueError(f"{path}: provide theme names mapped to nonempty descriptions")
+    return themes
+
+
 def prompt_tokens(prompts: list[str]) -> np.ndarray:
     tokenizer = Tokenizer.from_file(str(MODELS / "tokenizer.json")).compile()
     ids = np.zeros((len(prompts), 77), dtype=np.int64)
@@ -81,9 +97,12 @@ def session(name: str, threads: int) -> ort.InferenceSession:
 class PromptVectors:
     directions: np.ndarray
     positive: list[np.ndarray]
+    themes: dict[str, tuple[str, np.ndarray]] = field(default_factory=dict)
 
 
-def scoring_directions(threads: int, categories: list[Category]) -> PromptVectors:
+def scoring_directions(
+    threads: int, categories: list[Category], themes: dict[str, str] | None = None
+) -> PromptVectors:
     groups = [group for c in categories for group in (c.positive, c.negative)]
     text = session("text", threads)
     ids = prompt_tokens([prompt for group in groups for prompt in group])
@@ -91,7 +110,15 @@ def scoring_directions(threads: int, categories: list[Category]) -> PromptVector
     boundaries = np.cumsum([len(group) for group in groups])[:-1]
     parts = np.split(vectors, boundaries)
     means = np.stack([group.mean(axis=0) for group in parts])
-    return PromptVectors(means[::2] - means[1::2], parts[::2])
+    # Keep theme descriptions out of the scoring batch to preserve selection results.
+    theme_vectors = {}
+    if themes:
+        tokens = prompt_tokens(list(themes.values()))
+        encoded = text.run(["text_embeds"], {"input_ids": tokens})[0]
+        theme_vectors = {
+            name: (themes[name], vec) for name, vec in zip(themes, normalize(encoded), strict=True)
+        }
+    return PromptVectors(means[::2] - means[1::2], parts[::2], theme_vectors)
 
 
 def batch_pixels(previews: tuple[np.ndarray, ...]) -> np.ndarray:

@@ -9,11 +9,13 @@ import numpy as np
 from .photos import Photo
 
 
+def standardized_scores(contrasts: np.ndarray) -> np.ndarray:
+    """Put each category on a common scale relative to this collection."""
+    return (contrasts - contrasts.mean(axis=0)) / np.maximum(contrasts.std(axis=0), 1e-6)
+
+
 def scores(embeddings: np.ndarray, directions: np.ndarray, weights: list[float]) -> np.ndarray:
-    contrasts = embeddings @ directions.T
-    # Compare each criterion within this collection so weights have similar scales.
-    standardized = (contrasts - contrasts.mean(axis=0)) / np.maximum(contrasts.std(axis=0), 1e-6)
-    return standardized @ weights
+    return standardized_scores(embeddings @ directions.T) @ weights
 
 
 def distinct(

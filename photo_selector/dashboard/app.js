@@ -131,6 +131,7 @@ function boot(report) {
   });
   const paths = [
     "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
+    "M12 2l10 7-4 12H6L2 9z M12 7l5 4-2 6H9l-2-6z",
     "M3 4h18v16H3z M3 17l6-6 4 4 3-3 5 5 M15 8h1",
     "M12 2l2 8 8 2-8 2-2 8-2-8-8-2 8-2z M4 3v4 M2 5h4",
     "M14 12a6 6 0 1 1-12 0 6 6 0 1 1 12 0 M22 12a6 6 0 1 1-12 0 6 6 0 1 1 12 0",
@@ -159,6 +160,10 @@ function boot(report) {
   );
   add($("footer"), "span", "MobileCLIP-S0 · Processed locally");
   visit("Overview");
+  // Header counts outlive the overview. Finish them if navigation interrupts the animation.
+  scope.signal.addEventListener("abort", () => {
+    numbers.forEach((node, i) => (node.textContent = format(stats[i][1])));
+  });
   animate(620, (t) =>
     numbers.forEach((node, i) => (node.textContent = format(Math.round(stats[i][1] * (1 - (1 - t) ** 3))))),
   );
@@ -788,6 +793,194 @@ function histogram(parent, bins, titles, stacked = false) {
   };
   return el;
 }
+function drawProfile(c, w, h, values, reference) {
+  const n = cats.length;
+  if (n < 3) {
+    values.forEach((v, j) => {
+      c.fillStyle = "#264b40";
+      c.fillText(cats[j].name + " · " + v, 0, 50 + j * 85, w);
+      c.fillStyle = "#e8eee8";
+      c.fillRect(0, 65 + j * 85, w, 15);
+      c.fillStyle = "#167657";
+      c.fillRect(0, 65 + j * 85, (w * v) / 100, 15);
+      if (reference) {
+        c.fillStyle = "#cb7c35";
+        c.fillRect(0, 82 + j * 85, (w * reference[j]) / 100, 5);
+      }
+    });
+    return;
+  }
+  const r = Math.min(w * 0.32, h * 0.36);
+  function polygon(values, stroke, fill) {
+    c.beginPath();
+    for (let j = 0; j < n; j++) {
+      const angle = (j * 2 * Math.PI) / n;
+      const point = (d) => [w / 2 + Math.sin(angle) * d, h / 2 - Math.cos(angle) * d];
+      c.lineTo(...point((values[j] * r) / 100));
+      if (fill && (n <= 9 || j % Math.ceil(n / 9) === 0)) {
+        c.textAlign = "center";
+        c.fillStyle = "#234d42";
+        const [x, y] = point(r + 18);
+        c.fillText(
+          cats[j].name + " " + Math.round(values[j]),
+          Math.max(w * 0.15, Math.min(w * 0.85, x)),
+          y + 4,
+          w * 0.29,
+        );
+      }
+    }
+    c.closePath();
+    c.strokeStyle = stroke;
+    c.stroke();
+    if (fill) {
+      c.fillStyle = fill;
+      c.fill();
+    }
+  }
+  for (const level of [25, 50, 75, 100]) polygon(Array(n).fill(level), "#cddbd6");
+  c.lineWidth = 2;
+  polygon(values, "#12644f", "#51b78e4d");
+  if (reference) {
+    c.setLineDash([4, 3]);
+    polygon(reference, "#cb7c35");
+  }
+}
+
+function insights() {
+  const { original, selected: picks, contribution, themes } = data.insights;
+  const total = contribution.reduce((sum, value) => sum + Math.abs(value), 0);
+  const factors = cats
+    .map((cat, i) => ({
+      ...cat,
+      delta: contribution[i],
+      share: total ? (100 * contribution[i]) / total : 0,
+      original: original[i],
+      selected: picks[i],
+    }))
+    .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
+  const lead = factors[0];
+  const folders = new Set(selected.map((p) => p.folder)).size;
+  const days = new Set(selected.map((p) => p.day)).size;
+  const summary = box(view, "dark insight-summary");
+  add(summary, "div", "Selection summary", "label");
+  const unit = (n, singular) => format(n) + " " + singular + (n === 1 ? "" : "s");
+  add(
+    summary,
+    "h2",
+    format(selected.length) +
+      " of " +
+      unit(all.length, "photo") +
+      " selected across " +
+      unit(folders, "folder") +
+      " and " +
+      unit(days, "day") +
+      ".",
+  );
+  const change = total
+    ? "The largest contribution came from “" +
+      lead.name +
+      "”. Its mean percentile moved from " +
+      lead.original.toFixed(1) +
+      " to " +
+      lead.selected.toFixed(1) +
+      "."
+    : "The average weighted scores were unchanged.";
+  const theme = themes[0];
+  add(
+    summary,
+    "p",
+    change +
+      (theme
+        ? " The most frequent theme match was “" +
+          theme.name +
+          "” with " +
+          unit(theme.ids.length, "photo") +
+          "."
+        : ""),
+  );
+  const panels = box(view, "two");
+  const dna = heading(panels, "Selection DNA");
+  add(dna, "p", "Mean percentile in each category, relative to all readable photos.");
+  plot(dna, (c, w, h) => drawProfile(c, w, h, picks, original));
+  const key = box(dna, "controls");
+  for (const [name, color] of [
+    ["Selected", "#12644f"],
+    ["Original collection", "#cb7c35"],
+  ]) {
+    add(key, "span", "", "key").style.background = color;
+    add(key, "small", name);
+  }
+
+  const why = heading(panels, "Why these photos?");
+  add(
+    why,
+    "p",
+    "Bar lengths show each category’s share of the score differences between selected photos and the full collection.",
+  );
+  const list = box(why, "contributions");
+  for (const factor of factors) {
+    const row = box(list, "factor");
+    const title = box(row, "row");
+    add(title, "b", factor.name);
+    add(
+      title,
+      "strong",
+      (factor.share > 0 ? "+" : "") + factor.share.toFixed(1) + "%",
+      factor.delta < 0 ? "negative" : "accent",
+    );
+    const track = box(row, "track");
+    const fill = box(track);
+    fill.style.width = Math.abs(factor.share) + "%";
+    if (factor.delta < 0) fill.className = "decrease";
+    add(
+      row,
+      "small",
+      "Mean percentile " +
+        factor.original.toFixed(1) +
+        " → " +
+        factor.selected.toFixed(1) +
+        " · Weight " +
+        (100 * factor.weight).toFixed(1) +
+        "%",
+    );
+  }
+  add(
+    why,
+    "p",
+    "Green raises the average score. Orange lowers it. Similarity filtering and folder quotas also affect the final picks.",
+  );
+  const section = heading(view, "Visual themes");
+  add(
+    section,
+    "p",
+    "Each pick is grouped under its closest theme prompt. These are estimates. Choose a bubble to see the strongest matches.",
+  );
+  const bubbles = box(section, "bubbles");
+  const caption = box(section, "row");
+  const examples = box(section);
+  function choose(group) {
+    [...bubbles.children].forEach((el, i) => el.setAttribute("aria-pressed", String(themes[i] === group)));
+    examples.replaceChildren();
+    caption.replaceChildren();
+    const items = group.ids.map((id) => all[id]);
+    add(caption, "h3", group.name + " · " + unit(items.length, "photo"));
+    button(caption, "Browse group →", () => show(items, 0));
+    add(examples, "p", "Closest to “" + group.prompt + "”");
+    strip(examples, items.slice(0, 6));
+  }
+  for (const group of themes) {
+    const bubble = button(bubbles, "", () => choose(group));
+    bubble.style.setProperty(
+      "--size",
+      Math.round(64 + 60 * Math.sqrt(group.ids.length / theme.ids.length)) + "px",
+    );
+    add(bubble, "strong", format(group.ids.length));
+    add(bubble, "span", group.name);
+    bubble.title = group.name;
+  }
+  if (theme) choose(theme);
+}
+
 function quality() {
   const controls = box(view, "row");
   add(controls, "h2", "Quality analysis");
@@ -834,57 +1027,7 @@ function quality() {
   const graph = plot(radar, drawRadar);
   const desc = add(radar, "p");
   function drawRadar(c, w, h) {
-    const p = ranked[i],
-      n = cats.length;
-    if (n < 3) {
-      p.ranks.forEach((v, j) => {
-        c.fillStyle = "#264b40";
-        c.fillText(cats[j].name + " · " + v, 0, 50 + j * 85, w);
-        c.fillStyle = "#e8eee8";
-        c.fillRect(0, 65 + j * 85, w, 15);
-        c.fillStyle = "#167657";
-        c.fillRect(0, 65 + j * 85, (w * v) / 100, 15);
-        if (overlay) {
-          c.fillStyle = "#cb7c35";
-          c.fillRect(0, 82 + j * 85, (w * ranked[0].ranks[j]) / 100, 5);
-        }
-      });
-      return;
-    }
-    const r = Math.min(w * 0.32, h * 0.36);
-    function polygon(values, stroke, fill) {
-      c.beginPath();
-      for (let j = 0; j < n; j++) {
-        const angle = (j * 2 * Math.PI) / n;
-        const point = (d) => [w / 2 + Math.sin(angle) * d, h / 2 - Math.cos(angle) * d];
-        c.lineTo(...point((values[j] * r) / 100));
-        if (fill && (n <= 9 || j % Math.ceil(n / 9) === 0)) {
-          c.textAlign = "center";
-          c.fillStyle = "#234d42";
-          const [x, y] = point(r + 18);
-          c.fillText(
-            cats[j].name + " " + Math.round(values[j]),
-            Math.max(w * 0.15, Math.min(w * 0.85, x)),
-            y + 4,
-            w * 0.29,
-          );
-        }
-      }
-      c.closePath();
-      c.strokeStyle = stroke;
-      c.stroke();
-      if (fill) {
-        c.fillStyle = fill;
-        c.fill();
-      }
-    }
-    for (const level of [25, 50, 75, 100]) polygon(Array(n).fill(level), "#cddbd6");
-    c.lineWidth = 2;
-    polygon(p.ranks, "#12644f", "#51b78e4d");
-    if (overlay) {
-      c.setLineDash([4, 3]);
-      polygon(ranked[0].ranks, "#cb7c35");
-    }
+    drawProfile(c, w, h, ranked[i].ranks, overlay ? ranked[0].ranks : null);
   }
   function move(delta) {
     i = (i + delta + ranked.length) % ranked.length;
@@ -1052,6 +1195,7 @@ function coverage() {
 
 const views = {
   Overview: overview,
+  Insights: insights,
   Gallery: gallery,
   Galaxy: galaxy,
   Similarity: similarity,
