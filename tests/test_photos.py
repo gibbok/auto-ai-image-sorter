@@ -6,7 +6,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from album.photos import Photo, check_output, discover, export, load
+from photo_selector.photos import Photo, check_output, discover, export, load
 
 
 class PhotoTests(unittest.TestCase):
@@ -16,7 +16,7 @@ class PhotoTests(unittest.TestCase):
         self.root = Path(temp.name)
         self.src = self.root / "source"
         self.src.mkdir()
-        self.out = self.root / "album"
+        self.out = self.root / "selected"
 
     def test_discovery_is_recursive_case_insensitive_and_skips_links(self):
         deep = self.src / "year" / "event" / "phone"

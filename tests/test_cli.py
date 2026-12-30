@@ -1,4 +1,6 @@
 import io
+import subprocess
+import sys
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -8,8 +10,10 @@ from unittest.mock import patch
 import numpy as np
 from PIL import Image
 
-from album import model
-from album.__main__ import arguments, main
+from photo_selector import model
+from photo_selector.__main__ import arguments, main
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 class CliTests(unittest.TestCase):
@@ -24,6 +28,37 @@ class CliTests(unittest.TestCase):
         self.stderr = io.StringIO()
         self.enterContext(redirect_stdout(self.stdout))
         self.enterContext(redirect_stderr(self.stderr))
+
+    def test_both_entry_points_accept_default_and_family_presets(self):
+        for module in ("photo_selector", "album"):
+            for options, category in (
+                ([], "SUBJECT"),
+                (["--prompts", "examples/family.yaml"], "FAMILY"),
+            ):
+                with self.subTest(module=module, category=category):
+                    result = subprocess.run(
+                        [sys.executable, "-m", module, "select", *options, "--help"],
+                        cwd=ROOT,
+                        check=False,
+                        capture_output=True,
+                        text=True,
+                        timeout=30,
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertIn(f"--weights AESTHETIC {category} TECHNICAL", result.stdout)
+
+    def test_family_preset_is_opt_in_and_does_not_change_defaults(self):
+        command = ["select", str(self.source), "-o", str(self.out), "-n", "1"]
+        family = arguments(command + ["--prompts", str(ROOT / "examples/family.yaml")])
+        default = arguments(command)
+        self.assertEqual(
+            [c.name for c in default.categories], ["aesthetic", "subject", "technical"]
+        )
+        self.assertEqual([c.name for c in family.categories], ["aesthetic", "family", "technical"])
+        self.assertEqual([c.weight for c in default.categories], [35, 40, 25])
+        self.assertEqual(default.weights, family.weights)
+        self.assertNotEqual(default.categories[1].positive, family.categories[1].positive)
+        self.assertNotEqual(default.categories[1].negative, family.categories[1].negative)
 
     def test_batching_one_pass_corrupt_files_and_global_duplicates(self):
         (self.source / "broken.jpg").write_bytes(b"corrupt")
@@ -93,7 +128,7 @@ class CliTests(unittest.TestCase):
             str(path),
         ]
         with patch.object(model, "session") as session:
-            for content in ("family: [", "{}", "family: null\naesthetic: {}\ntechnical: {}"):
+            for content in ("subject: [", "{}", "subject: null\naesthetic: {}\ntechnical: {}"):
                 path.write_text(content)
                 self.assertEqual(main(command), 1)
             session.assert_not_called()

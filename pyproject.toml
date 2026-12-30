@@ -1,7 +1,7 @@
 [project]
 name = "auto-ai-image-sorter"
 version = "0.1.0"
-description = "Choose a family photo album locally with MobileCLIP-S0"
+description = "Select photos locally with MobileCLIP-S0"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "numpy>=2.2,<3",

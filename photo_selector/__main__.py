@@ -1,4 +1,4 @@
-"""Command line entry point for the local album selector."""
+"""Command line entry point for the local photo selector."""
 
 import argparse
 import math
@@ -24,7 +24,7 @@ def positive(value: str) -> int:
 
 def arguments(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        prog="python -m album", description="Local MobileCLIP-S0 family photo selector"
+        prog="python -m photo_selector", description="Local MobileCLIP-S0 photo selector"
     )
     commands = parser.add_subparsers(dest="command", required=True)
     # Read the prompt path first so even --help shows the selected categories.
@@ -34,13 +34,13 @@ def arguments(argv: list[str] | None) -> argparse.Namespace:
         "--prompts",
         type=Path,
         default=model.DEFAULT_PROMPTS,
-        help="custom YAML prompt file (default: album/prompts.yaml)",
+        help="custom YAML prompt file (default: photo_selector/prompts.yaml)",
     )
     select = commands.add_parser(
         "select",
         parents=[prompt_parser],
         allow_abbrev=False,
-        help="copy an album in chronological order",
+        help="copy selected photos in chronological order",
     )
     if argv[:1] == ["select"]:
         options, _ = prompt_parser.parse_known_args(argv[1:])
@@ -69,7 +69,7 @@ def arguments(argv: list[str] | None) -> argparse.Namespace:
             help="CPU inference threads (half of logical CPUs, up to 6)",
         )
     select.add_argument("-o", "--output", type=Path, required=True, help="new or empty directory")
-    select.add_argument("-n", "--count", type=positive, required=True, help="target album size")
+    select.add_argument("-n", "--count", type=positive, required=True, help="target number of photos")
     select.add_argument(
         "--similarity",
         type=float,

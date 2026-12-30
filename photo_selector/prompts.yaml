@@ -1,0 +1,26 @@
+aesthetic:
+  weight: 35
+  positive:
+    - a beautiful photograph with excellent composition and lighting
+    - an artistic photo with rich colors and a striking subject
+  negative:
+    - a boring photo with poor composition and messy clutter
+    - an ugly badly framed snapshot
+
+subject:
+  weight: 40
+  positive:
+    - a photograph with a clear point of interest
+    - a compelling scene with a distinctive focal point
+  negative:
+    - a confusing scene with no clear subject
+    - a photo with distracting objects blocking the main subject
+
+technical:
+  weight: 25
+  positive:
+    - a sharp detailed photograph in clear focus
+    - a well exposed photo with crisp details
+  negative:
+    - a blurry photo out of focus with motion blur
+    - a dark noisy or badly lit photo with washed out details

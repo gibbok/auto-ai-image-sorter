@@ -3,9 +3,9 @@ from pathlib import Path
 
 import numpy as np
 
-from album.model import normalize
-from album.photos import Photo
-from album.selection import balanced, distinct, quotas, scores
+from photo_selector.model import normalize
+from photo_selector.photos import Photo
+from photo_selector.selection import balanced, distinct, quotas, scores
 
 
 class RankingTests(unittest.TestCase):

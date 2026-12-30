@@ -1,6 +1,6 @@
-# How the family album selector works
+# How the photo selector works
 
-The selector uses small previews to decide which photos belong in the album. It then copies the selected originals in chronological order. This keeps the original resolution and embedded metadata, including any GPS coordinates.
+The selector uses small previews to decide which photos to keep. It then copies the selected originals in chronological order. This keeps the original resolution and embedded metadata, including any GPS coordinates.
 
 ## Architecture
 
@@ -22,7 +22,7 @@ flowchart TD
     W[Category weights] --> R
     R --> D[Filter similar shots]
     E --> D
-    D --> B[Share album slots across folders]
+    D --> B[Divide the selection across folders]
     B --> X[Sort by date and copy originals]
     P -->|Original files| X
 ```
@@ -39,7 +39,7 @@ Each preview is a 256 × 256 pixel center crop with the camera orientation appli
 
 ### 2. Rank photos using the prompts
 
-Each category in [prompts.yaml](../album/prompts.yaml) has positive and negative descriptions. For example, a family category might favor “people laughing together” and discourage “an empty room.”
+Each category in [prompts.yaml](../photo_selector/prompts.yaml) has positive and negative descriptions. For example, the technical category favors sharp detail and penalizes motion blur.
 
 The program compares each photo with both groups. Its category score is the average match to the positive descriptions minus the average match to the negative ones. It then puts the scores for each category on a common scale across the collection, applies the weights and adds the results. Higher totals rank first.
 
@@ -49,15 +49,15 @@ The YAML file defines the categories and their order. The `--weights` option ove
 
 Starting with the highest score, the program keeps a photo and skips lower-ranked shots that look too similar to it, even in other folders. It measures the match between embeddings using **cosine similarity**. A value near 1 means a close match. Lowering the default cutoff of `0.92` filters out more shots.
 
-If fewer distinct photos remain than requested, the program exports a smaller album.
+If fewer distinct photos remain than requested, the program exports fewer photos.
 
-### 4. Share album slots across folders
+### 4. Divide the selection across folders
 
-Each folder gets a share based on the square root of its remaining photo count. This gives smaller events a better chance to appear in the album.
+Each folder gets a share based on the square root of its remaining photo count. This gives smaller events a better chance to appear in the selection.
 
-For example, consider 15 album slots and two folders after similarity filtering.
+For example, consider a request for 15 photos and two folders after similarity filtering.
 
-| Folder | Distinct photos | Square root | Album slots |
+| Folder | Distinct photos | Square root | Photos selected |
 |---|---:|---:|---:|
 | Summer trip | 100 | 10 | 10 |
 | Birthday | 25 | 5 | 5 |
@@ -74,14 +74,14 @@ The output folder must be new or empty. The program copies each original byte fo
 
 | File | Responsibility |
 |---|---|
-| [album/__main__.py](../album/__main__.py) | Reads command line options, coordinates the steps and reports timings. |
-| [album/photos.py](../album/photos.py) | Finds files, reads dates, prepares previews and copies originals. |
-| [album/model.py](../album/model.py) | Reads the YAML settings and prepares inputs for the model. It also runs the text encoder. |
-| [album/selection.py](../album/selection.py) | Calculates scores, filters similar shots and divides slots among folders. |
+| [photo_selector/__main__.py](../photo_selector/__main__.py) | Reads command line options, coordinates the steps and reports timings. |
+| [photo_selector/photos.py](../photo_selector/photos.py) | Finds files, reads dates, prepares previews and copies originals. |
+| [photo_selector/model.py](../photo_selector/model.py) | Reads the YAML settings and prepares inputs for the model. It also runs the text encoder. |
+| [photo_selector/selection.py](../photo_selector/selection.py) | Calculates scores, filters similar shots and divides slots among folders. |
 | [download_model.py](../download_model.py) | Downloads and verifies model files during setup. |
 
 ## What stays on disk
 
 Setup stores the model files in `models/`. Selection and benchmarking run offline. Photo embeddings stay in memory for the current run, so a later run processes the photos again.
 
-The `benchmark` command uses only the loading and image encoding steps. It processes up to 100 readable photos and reports both model time and time including loading. It creates no album.
+The `benchmark` command uses only the loading and image encoding steps. It processes up to 100 readable photos and reports both model time and time including loading. It does not copy files.
