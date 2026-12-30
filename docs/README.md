@@ -86,14 +86,6 @@ The Galaxy uses an approximate form of principal component analysis (PCA). It pr
 
 The `serve` command starts a read-only HTTP server bound to `127.0.0.1`. It serves the dashboard assets, previews and selected copies. It does not need the source folder. The browser loads the JSON once. Switching tabs removes the previous view and stops its animations. Canvas draws thousands of points without adding an HTML element per photo. The gallery loads only the visible rows and a small margin around them.
 
-### How Insights explains the selection
-
-**Selection DNA** compares mean percentiles for the selected photos and all readable photos, including the selected ones. The full collection averages about 50 in each category. One or two categories use bars because a radar polygon needs at least three axes.
-
-**Why these photos?** uses the same standardized category scores and weights as the ranking step. For each category, subtract the collection mean from the selected mean and multiply by the active weight. Divide each signed result by the sum of all absolute contributions to get the displayed percentage. For example, contributions of +0.3 and −0.1 appear as +75% and −25%. If every contribution is zero, all bars show zero. These numbers explain changes in average score. Folder quotas and similarity filtering also influence membership.
-
-**Visual themes** uses the same MobileCLIP text encoder for a separate list of descriptions. The selector compares the existing image embeddings with those descriptions and assigns each pick to the nearest one. A weak match still receives a label. Within each theme, previews are ordered by similarity to the theme description. The report stores group membership and descriptions, and renders up to six examples at a time.
-
 ## Where to find the code
 
 | File | Responsibility |
@@ -103,7 +95,7 @@ The `serve` command starts a read-only HTTP server bound to `127.0.0.1`. It serv
 | [photo_selector/model.py](../photo_selector/model.py) | Reads the YAML settings and prepares inputs for the model. It also runs the text encoder. |
 | [photo_selector/selection.py](../photo_selector/selection.py) | Calculates scores, filters similar shots and divides slots among folders. |
 | [report.py](../photo_selector/report.py) and [report.html](../photo_selector/report.html) | Build and display the interactive contact sheet. |
-| [dashboard/](../photo_selector/dashboard/) | Build the full report, serve it on localhost and draw the seven views. |
+| [dashboard/](../photo_selector/dashboard/) | Build the full report, serve it on localhost and draw the six views. |
 | [download_model.py](../download_model.py) | Downloads and verifies model files during setup. |
 
 ## What stays on disk

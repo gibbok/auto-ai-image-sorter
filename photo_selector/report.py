@@ -84,9 +84,6 @@ def write(
     )
     nearby = neighbors(embeddings[selected])
     if miniatures is not None:
-        data["insights"] = dashboard.insights(
-            contrasts, ranks, weights, selected, embeddings[selected], prompts.themes
-        )
         dashboard.build(
             path,
             source,

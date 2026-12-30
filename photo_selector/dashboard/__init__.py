@@ -10,7 +10,6 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageOps
 
-from ..selection import standardized_scores
 from .server import serve as serve
 
 
@@ -33,29 +32,6 @@ def project(vectors: np.ndarray) -> np.ndarray:
         coords = np.pad(coords, ((0, 0), (0, 1)))
     coords -= (coords.min(axis=0) + coords.max(axis=0)) / 2
     return np.round(coords / max(float(abs(coords).max()), 1e-6), 5)
-
-
-def insights(contrasts, ranks, weights, selected, vectors, themes):
-    """Explain score differences without attributing the later folder and similarity decisions."""
-    scores = standardized_scores(contrasts).astype(np.float64)
-    delta = (scores[selected].mean(axis=0) - scores.mean(axis=0)) * weights
-    groups = []
-    if themes:
-        similarities = vectors @ np.stack([vec for _, vec in themes.values()]).T
-        winners = similarities.argmax(axis=1)
-        for i, name in enumerate(themes):
-            members = np.flatnonzero(winners == i)
-            if members.size:
-                order = members[np.argsort(-similarities[members, i], kind="stable")]
-                groups.append(
-                    {"name": name, "prompt": themes[name][0], "ids": [selected[j] for j in order]}
-                )
-    return {
-        "original": ranks.mean(axis=0).round(2).tolist(),
-        "selected": ranks[selected].mean(axis=0).round(2).tolist(),
-        "contribution": delta.round(8).tolist(),
-        "themes": sorted(groups, key=lambda group: -len(group["ids"])),
-    }
 
 
 def build(

@@ -79,43 +79,6 @@ class DashboardTests(unittest.TestCase):
                     self.assertEqual(preview.size, (160, 160))
                     self.assertNotIn("export", row)
 
-    def test_insights_measure_signed_weighted_changes_and_order_examples(self):
-        contrasts = np.array([[1, 0, 1], [1, 0, 1], [0, 1, 0], [0, 1, 0]])
-        themes = {"Coast": ("waves", np.array([1, 0])), "City": ("a street", np.array([0, 1]))}
-        stats = dashboard.insights(
-            contrasts,
-            25 + contrasts * 50,
-            [0.75, 0.25, 0],
-            [1, 0],
-            np.array([[0.8, 0.6], [1, 0]]),
-            themes,
-        )
-        self.assertEqual(stats["original"], [50, 50, 50])
-        self.assertEqual(stats["selected"], [75, 25, 75])
-        self.assertEqual(stats["contribution"], [0.75, -0.25, 0])
-        self.assertEqual(stats["themes"], [{"name": "Coast", "prompt": "waves", "ids": [0, 1]}])
-
-    def test_insights_handle_a_single_photo(self):
-        stats = dashboard.insights(
-            np.ones((1, 1)),
-            np.array([[50]]),
-            [1],
-            [0],
-            np.ones((1, 1)),
-            {"Food": ("fruit", np.ones(1))},
-        )
-        self.assertEqual(stats["contribution"], [0])
-        self.assertEqual(stats["themes"][0]["ids"], [0])
-
-    def test_theme_yaml_requires_names_and_descriptions(self):
-        path = self.root / "themes.yaml"
-        for text in ("{}", "[]", "Travel: []", "Travel: '  '", "1: street"):
-            path.write_text(text)
-            with self.assertRaises(ValueError):
-                model.load_themes(path)
-        path.write_text("Travel: a busy street")
-        self.assertEqual(model.load_themes(path), {"Travel": "a busy street"})
-
     def test_projection_is_finite_and_repeatable(self):
         for vectors in [np.ones((1, 512)), np.ones((3, 10)), np.eye(5)]:
             xy = dashboard.project(vectors)

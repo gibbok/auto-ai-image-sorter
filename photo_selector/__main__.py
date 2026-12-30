@@ -73,7 +73,6 @@ def arguments(argv: list[str] | None) -> argparse.Namespace:
     serve.add_argument("output", type=Path, help="selection output directory")
     serve.add_argument("--port", type=int, default=8080, help="local port (0 chooses a free port)")
     serve.add_argument("--no-open", action="store_true", help="do not launch a browser")
-    select.add_argument("--themes", type=Path, help="custom visual theme YAML for --report full")
     mode = select.add_mutually_exclusive_group()
     mode.add_argument(
         "--report",
@@ -96,8 +95,6 @@ def arguments(argv: list[str] | None) -> argparse.Namespace:
     if args.command == "serve" and not 0 <= args.port <= 65535:
         parser.error("--port must be between 0 and 65535")
     if args.command == "select":
-        if args.themes and args.report != "full":
-            parser.error("--themes requires --report full")
         if not 0 < args.similarity <= 1:
             parser.error("--similarity must be in (0, 1]")
         if not all(math.isfinite(w) and w >= 0 for w in args.weights) or not any(args.weights):
@@ -130,11 +127,7 @@ def run(args: argparse.Namespace) -> None:
     )
 
     if selecting:
-        themes = None
-        if args.report == "full":
-            path = args.themes or Path(__file__).with_name("themes.yaml")
-            themes = model.load_themes(path.expanduser())
-        prompts = model.scoring_directions(args.threads, args.categories, themes)
+        prompts = model.scoring_directions(args.threads, args.categories)
     vision = model.session("vision", args.threads)
     ready = perf_counter()
     print(f"MobileCLIP-S0 ready in {ready - scanned:.2f}s", flush=True)
