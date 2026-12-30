@@ -2,6 +2,8 @@
 
 Pick a chronological print album from a directory of JPEG and PNG photos. Selection and benchmarking run locally on CPU. No accounts, uploads, database or saved photo embeddings.
 
+See the [technical guide](docs/README.md) for the architecture diagram and a walkthrough of how the selector ranks photos, filters similar shots and balances folders.
+
 ## Install
 
 From the repository root with [uv](https://docs.astral.sh/uv/getting-started/installation/) installed, run the two setup commands while online.
